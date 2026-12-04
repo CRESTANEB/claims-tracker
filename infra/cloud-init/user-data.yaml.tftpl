@@ -1,0 +1,174 @@
+#cloud-config
+# Runs once, on first boot only. Editing this file does not reconfigure a
+# running instance - replace it with:
+#   terraform apply -replace=aws_instance.app
+
+package_update: true
+package_upgrade: true
+
+packages:
+  - nginx
+  - ca-certificates
+  - curl
+  - gnupg
+
+write_files:
+  - path: /var/www/landing/index.html
+    permissions: '0644'
+    content: |
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>${project_name}</title>
+        <style>
+          body { font-family: system-ui, sans-serif; margin: 3rem auto; max-width: 42rem;
+                 padding: 0 1.25rem; color: #1b1b1f; line-height: 1.55; }
+          h1 { color: #4b2e83; margin-bottom: .25rem; }
+          .sub { color: #666; margin-top: 0; }
+          .card { border: 1px solid #ddd; border-left: 4px solid #4b2e83;
+                  padding: .9rem 1.1rem; margin: 1.5rem 0; background: #faf9fc; }
+          a.btn { display: inline-block; background: #4b2e83; color: #fff;
+                  padding: .55rem 1.1rem; border-radius: 4px; text-decoration: none; }
+          code { background: #f0eef5; padding: .1rem .35rem; border-radius: 3px; }
+          ul { padding-left: 1.2rem; }
+          footer { margin-top: 2.5rem; font-size: .85rem; color: #777;
+                   border-top: 1px solid #eee; padding-top: .8rem; }
+        </style>
+      </head>
+      <body>
+        <h1>Claims Tracker</h1>
+        <p class="sub">Insurance claims intake for clinic staff.</p>
+
+        <div class="card">
+          <strong>All data in this application is synthetic.</strong>
+          Facilities, insurers and member numbers are invented. No real patient,
+          member or facility information is used anywhere in this system.
+        </div>
+
+        <p><a class="btn" href="/app/">Open the application</a></p>
+
+        <h2>What is running here</h2>
+        <ul>
+          <li>Nginx on port 80, serving this page and proxying <code>/app/</code></li>
+          <li>The application and PostgreSQL in Docker containers, bound to
+              <code>127.0.0.1</code> only</li>
+          <li>Port 22 reachable from one address; no other inbound port is open</li>
+        </ul>
+
+        <footer>
+          Served by cloud-init on first boot. Infrastructure defined in Terraform.
+        </footer>
+      </body>
+      </html>
+
+  - path: /var/www/landing/unavailable.html
+    permissions: '0644'
+    content: |
+      <!DOCTYPE html>
+      <html lang="en">
+      <head>
+        <meta charset="utf-8">
+        <title>Application not available</title>
+        <style>
+          body { font-family: system-ui, sans-serif; margin: 3rem auto; max-width: 36rem;
+                 padding: 0 1.25rem; color: #1b1b1f; }
+          h1 { color: #4b2e83; }
+          .card { border-left: 4px solid #a33; background: #fdf4f4;
+                  padding: .9rem 1.1rem; }
+        </style>
+      </head>
+      <body>
+        <h1>Application not available</h1>
+        <div class="card">
+          Nginx is running, but nothing is answering on the application port yet.
+          This is expected until the deployment pipeline has run.
+        </div>
+        <p><a href="/">Back to the landing page</a></p>
+      </body>
+      </html>
+
+  - path: /etc/nginx/sites-available/claims-tracker
+    permissions: '0644'
+    content: |
+      server {
+          listen 80 default_server;
+          listen [::]:80 default_server;
+          server_name _;
+
+          root /var/www/landing;
+
+          # Do not advertise the nginx version in headers or error pages.
+          server_tokens off;
+
+          access_log /var/log/nginx/claims-tracker.access.log;
+          error_log  /var/log/nginx/claims-tracker.error.log;
+
+          # Custom page instead of nginx's default gateway error, so a
+          # not-yet-deployed app does not look like a broken server.
+          error_page 502 503 504 /unavailable.html;
+          location = /unavailable.html {
+              internal;
+          }
+
+          # The landing page.
+          location = / {
+              try_files /index.html =404;
+          }
+
+          # The application. The trailing slash on proxy_pass strips the /app
+          # prefix before forwarding, and X-Forwarded-Prefix tells Flask to put
+          # it back when it builds URLs.
+          location /app/ {
+              proxy_pass http://127.0.0.1:${app_port}/;
+              proxy_http_version 1.1;
+
+              proxy_set_header Host               $host;
+              proxy_set_header X-Real-IP          $remote_addr;
+              proxy_set_header X-Forwarded-For    $proxy_add_x_forwarded_for;
+              proxy_set_header X-Forwarded-Proto  $scheme;
+              proxy_set_header X-Forwarded-Prefix /app;
+
+              proxy_connect_timeout 5s;
+              proxy_read_timeout    30s;
+          }
+
+          # Exposed so an external check can see whether the app and its
+          # database are up, without going through the whole UI.
+          location = /health {
+              proxy_pass http://127.0.0.1:${app_port}/health;
+              proxy_set_header Host $host;
+              access_log off;
+          }
+
+          # /metrics is deliberately NOT proxied. Prometheus runs on this same
+          # instance and scrapes 127.0.0.1 directly, so the metrics endpoint
+          # never needs to be reachable from the internet.
+      }
+
+runcmd:
+  # --- Docker, from Docker's own apt repository ---
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+  - chmod a+r /etc/apt/keyrings/docker.asc
+  - echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list
+  - apt-get update
+  - DEBIAN_FRONTEND=noninteractive apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+  - systemctl enable --now docker
+  # Lets the ubuntu user run docker without sudo.
+  - usermod -aG docker ubuntu
+
+  # --- Nginx site ---
+  # The packaged default site also listens on 80 as default_server, so both
+  # would fail to start. Remove it before enabling ours.
+  - rm -f /etc/nginx/sites-enabled/default
+  - ln -sf /etc/nginx/sites-available/claims-tracker /etc/nginx/sites-enabled/claims-tracker
+  - nginx -t
+  - systemctl enable --now nginx
+  - systemctl reload nginx
+
+  # --- Where the app will live, owned by the ubuntu user ---
+  - install -d -o ubuntu -g ubuntu /opt/claims-tracker
+
+  - echo "cloud-init finished at $(date -Is)" > /var/log/claims-tracker-init.log
