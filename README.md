@@ -247,4 +247,30 @@ See [`docs/task-06-pipeline.md`](docs/task-06-pipeline.md).
 - [`docs/task-04-storage.md`](docs/task-04-storage.md) — cloud storage
 - [`docs/task-05-iac.md`](docs/task-05-iac.md) — infrastructure as code
 - [`docs/task-06-pipeline.md`](docs/task-06-pipeline.md) — CI/CD pipeline
+- [`docs/task-07-sre.md`](docs/task-07-sre.md) — monitoring and alerting
+- [`docs/runbook.md`](docs/runbook.md) — incident response
 - [`docs/ai-usage.md`](docs/ai-usage.md) — what AI was used for, per task
+
+## Monitoring
+
+Prometheus, Grafana, Alertmanager and node-exporter run on the instance,
+**bound to `127.0.0.1` only**. Nothing is reachable from the internet and the
+security group has no rule for any of them.
+
+```bash
+ssh -i ~/.ssh/claims-tracker \
+  -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093 -L 3000:127.0.0.1:3000 \
+  ubuntu@<elastic-ip>
+```
+
+Grafana at http://localhost:3000, Prometheus at http://localhost:9090,
+Alertmanager at http://localhost:9093. The Grafana password is generated on
+the instance: `sudo grep ^GRAFANA_PASSWORD= /opt/claims-tracker/.env`.
+
+Eight alert rules cover availability, error rate and latency, and disk and
+memory capacity. Because the monitoring runs on the box it watches, CloudWatch
+alarms evaluated by AWS act as an off-instance backstop for the case where the
+instance itself dies.
+
+See [`docs/task-07-sre.md`](docs/task-07-sre.md) and
+[`docs/runbook.md`](docs/runbook.md).
