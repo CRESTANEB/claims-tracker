@@ -222,5 +222,16 @@ is never opened to GitHub.
   caught it. The working tree was fixed and the history rewritten so the
   address does not appear in any commit.
 
+- The first live pipeline run failed on the OIDC step. It had written the
+  trust policy with the subject claim in the form the documentation shows,
+  `repo:OWNER/NAME:ref:refs/heads/main`, but this repository issues an
+  immutable subject claim containing numeric ids. AWS's error says only "Not
+  authorized", with no indication of what was presented; the actual claim came
+  from the failed CloudTrail event.
+
 Both the shell-option bug and the missing CLI were caught by running the
-deploy manually before wiring up GitHub, not by the pipeline.
+deploy manually before wiring up GitHub, not by the pipeline. The OIDC subject
+mismatch could only surface once GitHub actually minted a token.
+
+**Status: deployed.** Pipeline run 47311482358 green; the instance runs the
+image built from the commit it deployed.

@@ -30,17 +30,27 @@ workflow environment.
 
 The trust policy allows exactly one repository and one branch:
 
-```hcl
-condition {
-  test     = "StringEquals"
-  variable = "token.actions.githubusercontent.com:sub"
-  values   = ["repo:CRESTANEB/claims-tracker:ref:refs/heads/main"]
-}
+```
+repo:CRESTANEB@313298177/claims-tracker@1483123336:ref:refs/heads/main
 ```
 
 Without that `sub` condition, **any** GitHub repository in the world could
 assume the role. The `aud` condition is checked as well, so a token minted for
 a different audience is refused.
+
+Note the numeric ids. This repository issues an **immutable subject claim**:
+
+```bash
+gh api repos/CRESTANEB/claims-tracker/actions/oidc/customization/sub
+# {"use_default":true,"use_immutable_subject":true,
+#  "sub_claim_prefix":"repo:CRESTANEB@313298177/claims-tracker@1483123336"}
+```
+
+Matching the ids rather than the names is the stronger option: the trust
+survives a rename of either the organisation or the repository, and it cannot
+be taken over by someone registering a name that was given up. The ids come
+from `gh api orgs/<org> --jq .id` and `gh api repos/<owner>/<name> --jq .id`,
+and are set as the `github_org_id` and `github_repo_id` variables.
 
 **Port 22 is never opened to GitHub.** The runner does not connect to the
 instance at all. It calls `ssm:SendCommand`, and the SSM agent already running
@@ -118,8 +128,38 @@ gh secret list   --repo CRESTANEB/claims-tracker   # empty
 
 ## Verification
 
-The whole deploy path was exercised before any push, using local credentials
-in place of the OIDC step. SSM reported `Success`:
+### The live pipeline
+
+Run [47311482358](https://github.com/CRESTANEB/claims-tracker/actions/runs/47311482358):
+`test` 35s, `deploy` 59s, both green. It built commit `6d74e20`, published a
+47.7 MiB artifact to S3 and deployed it. On the instance:
+
+```
+APP_IMAGE=claims-tracker:6d74e209d8725178da9984570b81c75935465b58
+app  claims-tracker:6d74e209d8725178da9984570b81c75935465b58  Up (healthy)
+db   postgres:16-alpine                                        Up (healthy)
+```
+
+The running container is the exact image the pipeline built, by commit SHA.
+
+Through Nginx from the internet afterwards:
+
+| Check | Result |
+| --- | --- |
+| `/` | 200, landing page |
+| `/app/` | 200, nine claims rendered, 7 prefixed links |
+| `/app/claims/new` | 200 |
+| `/health` | 200 `{"status":"ok"}` |
+| `/metrics` | 404, still not proxied |
+| `POST /app/claims/3/status` to `paid` | **400**, status rules enforced behind the proxy |
+| `POST /app/claims/3/status` to `approved` | **302** |
+| port 8000 from the internet | closed |
+| port 5432 from the internet | closed |
+
+### The manual pre-flight
+
+The whole deploy path was also exercised before any push, using local
+credentials in place of the OIDC step. SSM reported `Success`:
 
 ```
 [deploy] first deploy: generating database credentials
@@ -153,7 +193,30 @@ Afterwards, through Nginx from the internet:
    the instance replaced with `terraform apply -replace=aws_instance.app`, so
    the running box still matches the code that defines it. The Elastic IP
    survived the replacement, so the address did not change.
-3. **The SSM agent did not register the first time.** It had started at boot
+3. **`Not authorized to perform sts:AssumeRoleWithWebIdentity`** on the first
+   live pipeline run. The trust policy expected
+   `repo:CRESTANEB/claims-tracker:ref:refs/heads/main`, which is the form most
+   documentation shows, but GitHub actually sent the immutable form with the
+   numeric ids. The error message gives no hint of this: it says only "not
+   authorized". CloudTrail did, because the failed `AssumeRoleWithWebIdentity`
+   event records the subject that was presented:
+
+   ```bash
+   aws cloudtrail lookup-events \
+     --lookup-attributes AttributeKey=EventName,AttributeValue=AssumeRoleWithWebIdentity \
+     --region eu-north-1 --query 'Events[].CloudTrailEvent' --output text
+   ```
+
+   ```
+   "userName":"repo:CRESTANEB@313298177/claims-tracker@1483123336:ref:refs/heads/main"
+   "errorMessage":"Not authorized to perform sts:AssumeRoleWithWebIdentity"
+   ```
+
+   This is the one failure that could not have been caught before pushing: it
+   needs GitHub to actually mint a token. Everything else was found by running
+   the deploy manually first.
+
+4. **The SSM agent did not register the first time.** It had started at boot
    before any instance profile existed, failed to get credentials, and backed
    off for 26 minutes. Restarting it fixed that instance. On the rebuilt
    instance the profile is attached from the start and registration took
