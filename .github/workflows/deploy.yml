@@ -99,6 +99,8 @@ jobs:
             s3://${{ vars.ARTIFACT_BUCKET }}/artifacts/docker-compose.prod.yml
           aws s3 cp deploy/deploy.sh \
             s3://${{ vars.ARTIFACT_BUCKET }}/artifacts/deploy.sh
+          aws s3 sync monitoring/ \
+            s3://${{ vars.ARTIFACT_BUCKET }}/artifacts/monitoring/ --delete
 
       - name: Deploy with SSM Run Command
         id: ssm

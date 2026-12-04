@@ -32,6 +32,14 @@ EOF
   chmod 600 .env
 fi
 
+# Added later than the rest of .env, so an instance deployed before monitoring
+# existed gets the password on its next deploy rather than failing to start.
+if ! grep -q '^GRAFANA_PASSWORD=' .env; then
+  log "generating Grafana admin password"
+  printf 'GRAFANA_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env
+  chmod 600 .env
+fi
+
 PREVIOUS_IMAGE="$(grep '^APP_IMAGE=' .env | cut -d= -f2- || true)"
 log "current image: ${PREVIOUS_IMAGE:-none}"
 log "new image:     ${IMAGE}"
@@ -42,6 +50,11 @@ log "new image:     ${IMAGE}"
 log "downloading artifact"
 aws s3 cp "s3://${BUCKET}/artifacts/claims-tracker-${TAG}.tar.gz" /tmp/image.tar.gz --quiet
 aws s3 cp "s3://${BUCKET}/artifacts/docker-compose.prod.yml" docker-compose.yml --quiet
+
+# --delete so a rule or dashboard removed from the repository is removed here
+# too, rather than lingering on the box.
+log "syncing monitoring configuration"
+aws s3 sync "s3://${BUCKET}/artifacts/monitoring/" ./monitoring/ --delete --quiet
 
 log "loading image"
 gunzip -c /tmp/image.tar.gz | docker load

@@ -39,9 +39,9 @@ variable "public_subnet_cidr" {
 }
 
 variable "instance_type" {
-  description = "EC2 size. t3.micro is confirmed free-tier eligible in eu-north-1."
+  description = "EC2 size. t3.small, because the box runs the application, Postgres, Prometheus, Grafana and Alertmanager together; measured on t3.micro there was only 381 MiB free, and the monitoring stack needs about 400 MiB."
   type        = string
-  default     = "t3.micro"
+  default     = "t3.small"
 
   validation {
     condition     = contains(["t3.micro", "t3.small", "t4g.micro", "t4g.small"], var.instance_type)

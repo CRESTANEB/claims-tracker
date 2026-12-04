@@ -1,0 +1,123 @@
+groups:
+  # Things that mean users cannot use the service. These should wake someone.
+  - name: availability
+    rules:
+      - alert: ApplicationDown
+        expr: up{job="claims-app"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The claims application is not responding to scrapes"
+          description: >-
+            Prometheus has not been able to scrape the application for 2
+            minutes. Users are most likely seeing the Nginx 502 page.
+          runbook: "docs/runbook.md#applicationdown"
+
+      - alert: HostDown
+        expr: up{job="node"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The host is not reporting metrics"
+          description: >-
+            node-exporter has been unreachable for 2 minutes. Either the
+            instance is down or the monitoring stack has stopped.
+          runbook: "docs/runbook.md#hostdown"
+
+      - alert: DatabaseUnreachable
+        # The app answers /metrics even when the database is down, and reports
+        # the claim counts it last managed to read. If it cannot read them at
+        # all the series goes stale, which absent() catches.
+        expr: absent(claims_total) == 1
+        for: 3m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The application cannot read claim counts from the database"
+          description: >-
+            claims_total has been missing for 3 minutes while the application
+            is still being scraped. That means /health is returning 503.
+          runbook: "docs/runbook.md#databaseunreachable"
+
+  # Things that mean the service is working badly rather than not at all.
+  - name: quality
+    rules:
+      - alert: HighErrorRate
+        expr: >-
+          sum(rate(claims_http_requests_total{status=~"5.."}[5m]))
+          /
+          sum(rate(claims_http_requests_total[5m]))
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 5% of requests are failing"
+          description: >-
+            {{ $value | humanizePercentage }} of requests returned a 5xx over
+            the last 5 minutes.
+          runbook: "docs/runbook.md#higherrorrate"
+
+      - alert: HighLatency
+        # 95th percentile, so a few slow requests do not fire it but a general
+        # slowdown does.
+        expr: >-
+          histogram_quantile(
+            0.95,
+            sum(rate(claims_http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "95th percentile request latency is above 1 second"
+          description: "p95 latency is {{ $value | humanizeDuration }}."
+          runbook: "docs/runbook.md#highlatency"
+
+  # Things that will cause an outage soon if ignored.
+  - name: capacity
+    rules:
+      - alert: DiskFillingUp
+        expr: >-
+          node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"}
+          / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"}
+          < 0.15
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Less than 15% disk space left on /"
+          description: >-
+            {{ $value | humanizePercentage }} free. Docker images and
+            Prometheus data are the usual causes.
+          runbook: "docs/runbook.md#diskfillingup"
+
+      - alert: DiskAlmostFull
+        expr: >-
+          node_filesystem_avail_bytes{mountpoint="/",fstype!="tmpfs"}
+          / node_filesystem_size_bytes{mountpoint="/",fstype!="tmpfs"}
+          < 0.05
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Less than 5% disk space left on /"
+          description: >-
+            {{ $value | humanizePercentage }} free. Postgres stops accepting
+            writes when the disk fills.
+          runbook: "docs/runbook.md#diskalmostfull"
+
+      - alert: MemoryPressure
+        expr: >-
+          node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Less than 10% memory available"
+          description: >-
+            {{ $value | humanizePercentage }} available. The kernel will start
+            killing containers if this keeps falling.
+          runbook: "docs/runbook.md#memorypressure"

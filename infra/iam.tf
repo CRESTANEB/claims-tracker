@@ -70,11 +70,13 @@ resource "aws_iam_role" "github_actions" {
 }
 
 data "aws_iam_policy_document" "github_actions" {
-  # Upload build artifacts, and read them back to verify.
+  # Upload build artifacts, read them back to verify, and remove monitoring
+  # files that have been deleted from the repository. DeleteObject is scoped
+  # to the artifacts prefix, so the pipeline cannot touch the backups.
   statement {
     sid       = "PublishArtifacts"
     effect    = "Allow"
-    actions   = ["s3:PutObject", "s3:GetObject"]
+    actions   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
     resources = ["${aws_s3_bucket.artifacts.arn}/artifacts/*"]
   }
 

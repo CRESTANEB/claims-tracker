@@ -1,0 +1,55 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  # Group alerts that fire together so one incident is one notification, not
+  # eight.
+  group_by: ["alertname", "severity"]
+  group_wait: 30s
+  group_interval: 5m
+  # Re-notify every 4 hours while something is still firing, so an unresolved
+  # problem does not go quiet.
+  repeat_interval: 4h
+  receiver: default
+
+  routes:
+    - matchers:
+        - severity = "critical"
+      receiver: critical
+      # Critical alerts are escalated faster and repeated more often.
+      group_wait: 10s
+      repeat_interval: 1h
+
+inhibit_rules:
+  # If the host is down, do not also page about the application being down:
+  # it is the same incident.
+  - source_matchers:
+      - alertname = "HostDown"
+    target_matchers:
+      - severity =~ "critical|warning"
+    equal: ["instance"]
+
+  # A critical alert silences the warning version of the same alert.
+  - source_matchers:
+      - severity = "critical"
+    target_matchers:
+      - severity = "warning"
+    equal: ["alertname"]
+
+receivers:
+  # Both receivers post to a local endpoint that records the delivery, so the
+  # notification path can be demonstrated end to end without an external
+  # service.
+  #
+  # In production these would be an email, Slack or PagerDuty config. Email
+  # would need SMTP credentials and Amazon SNS is denied by the account's
+  # service control policies, so neither is wired up here.
+  - name: default
+    webhook_configs:
+      - url: http://alert-sink/warning
+        send_resolved: true
+
+  - name: critical
+    webhook_configs:
+      - url: http://alert-sink/critical
+        send_resolved: true
