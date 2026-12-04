@@ -1,5 +1,23 @@
 data "aws_caller_identity" "current" {}
 
+locals {
+  github_owner = split("/", var.github_repo)[0]
+  github_name  = split("/", var.github_repo)[1]
+
+  # GitHub issues an immutable subject claim: each name is followed by its
+  # numeric id (confirmed with
+  # `gh api repos/<owner>/<name>/actions/oidc/customization/sub`, which reports
+  # use_immutable_subject = true). Matching the ids rather than the names means
+  # the trust survives a rename, and cannot be taken over by someone
+  # re-registering a name that was given up. Matching the name-only form would
+  # simply never match, which is how the first pipeline run failed.
+  github_oidc_subject = join("", [
+    "repo:${local.github_owner}@${var.github_org_id}",
+    "/${local.github_name}@${var.github_repo_id}",
+    ":ref:refs/heads/${var.github_branch}",
+  ])
+}
+
 # ---------------------------------------------------------------------------
 # GitHub Actions: short-lived credentials through OIDC, no stored access keys
 # ---------------------------------------------------------------------------
@@ -32,13 +50,13 @@ data "aws_iam_policy_document" "github_assume" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # The narrow part. Only a run on the main branch of this one repository can
+    # The narrow part. Only a run on one branch of this one repository can
     # assume the role. Without this condition any GitHub repository in the
     # world could assume it.
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repo}:ref:refs/heads/main"]
+      values   = [local.github_oidc_subject]
     }
   }
 }

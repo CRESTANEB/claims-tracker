@@ -92,3 +92,21 @@ variable "github_repo" {
     error_message = "github_repo must be in the form owner/name."
   }
 }
+
+variable "github_org_id" {
+  description = "Numeric id of the GitHub organisation. Part of the immutable OIDC subject claim. Find it with: gh api orgs/<org> --jq .id"
+  type        = string
+  default     = "313298177"
+}
+
+variable "github_repo_id" {
+  description = "Numeric id of the GitHub repository. Part of the immutable OIDC subject claim. Find it with: gh api repos/<owner>/<name> --jq .id"
+  type        = string
+  default     = "1483123336"
+}
+
+variable "github_branch" {
+  description = "The only branch whose workflow runs may assume the deploy role."
+  type        = string
+  default     = "main"
+}
