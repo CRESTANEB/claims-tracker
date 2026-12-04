@@ -1,0 +1,26 @@
+# Keep secrets out of the build context so they can never be copied into an image.
+.env
+*.pem
+*.key
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Not needed to run the app
+.git/
+.github/
+.gitignore
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+docs/
+infra/
+cloud-init/
+monitoring/
+kvm/
+README.md
+Dockerfile
+docker-compose.yml
+.dockerignore
