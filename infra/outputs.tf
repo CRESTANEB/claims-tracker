@@ -47,3 +47,13 @@ output "github_actions_role_arn" {
   description = "Role GitHub Actions assumes through OIDC. Set as the AWS_ROLE_ARN repository variable."
   value       = aws_iam_role.github_actions.arn
 }
+
+output "alerts_topic_arn" {
+  description = "SNS topic the CloudWatch alarms publish to."
+  value       = aws_sns_topic.alerts.arn
+}
+
+output "alert_email_status" {
+  description = "Whether an email subscription exists. It must be confirmed from the AWS email before anything is delivered."
+  value       = var.alert_email == "" ? "no subscription - set alert_email in terraform.tfvars" : "subscribed: ${var.alert_email} (confirm the link AWS emails you)"
+}

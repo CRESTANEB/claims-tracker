@@ -110,3 +110,14 @@ variable "github_branch" {
   type        = string
   default     = "main"
 }
+
+variable "alert_email" {
+  description = "Address CloudWatch alarms are emailed to. Leave empty to create the topic without a subscription. AWS sends a confirmation link that must be clicked before anything is delivered."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.alert_email == "" || can(regex("^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$", var.alert_email))
+    error_message = "alert_email must be a valid email address, or empty."
+  }
+}
