@@ -1,0 +1,83 @@
+variable "aws_region" {
+  description = "Region everything is created in. The project's SCPs restrict regional services to its home region, so this must stay eu-north-1."
+  type        = string
+  default     = "eu-north-1"
+}
+
+variable "aws_profile" {
+  description = "Named AWS CLI profile to use. Set this explicitly so the default credential chain cannot pick up an unrelated account."
+  type        = string
+  default     = "crestaneb"
+}
+
+variable "aws_account_id" {
+  description = "The 12-digit account these resources belong in. Terraform refuses to run against any other account."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9]{12}$", var.aws_account_id))
+    error_message = "aws_account_id must be exactly 12 digits."
+  }
+}
+
+variable "project_name" {
+  description = "Prefix for resource names and tags."
+  type        = string
+  default     = "claims-tracker"
+}
+
+variable "vpc_cidr" {
+  description = "Address range for the VPC."
+  type        = string
+  default     = "10.20.0.0/16"
+}
+
+variable "public_subnet_cidr" {
+  description = "Address range for the public subnet. Must sit inside vpc_cidr."
+  type        = string
+  default     = "10.20.1.0/24"
+}
+
+variable "instance_type" {
+  description = "EC2 size. t3.micro is confirmed free-tier eligible in eu-north-1."
+  type        = string
+  default     = "t3.micro"
+
+  validation {
+    condition     = contains(["t3.micro", "t3.small", "t4g.micro", "t4g.small"], var.instance_type)
+    error_message = "Use a free-tier eligible type: t3.micro, t3.small, t4g.micro or t4g.small."
+  }
+}
+
+variable "root_volume_gb" {
+  description = "Root disk size. Free tier covers 30 GB of gp3 in total; 20 leaves room for Prometheus and Grafana data in Task 7."
+  type        = number
+  default     = 20
+}
+
+variable "ssh_allowed_cidr" {
+  description = "The ONLY address range allowed to reach port 22. Use your own public IP as a /32, e.g. 41.90.1.2/32. Find it with: curl -s https://checkip.amazonaws.com"
+  type        = string
+
+  validation {
+    condition     = var.ssh_allowed_cidr != "0.0.0.0/0"
+    error_message = "Refusing to open SSH to the whole internet. Set ssh_allowed_cidr to your own IP as a /32."
+  }
+
+  validation {
+    condition     = can(cidrnetmask(var.ssh_allowed_cidr))
+    error_message = "ssh_allowed_cidr must be valid CIDR notation, for example 41.90.1.2/32."
+  }
+}
+
+variable "ssh_public_key_path" {
+  description = "Path to the PUBLIC half of your SSH key. The private key never leaves your machine and is never read by Terraform."
+  type        = string
+  default     = "~/.ssh/claims-tracker.pub"
+}
+
+variable "app_port" {
+  description = "Port the application listens on, on the instance's loopback address. Nginx proxies to it. Never opened in the security group."
+  type        = number
+  default     = 8000
+}
