@@ -1,0 +1,27 @@
+# Copy to terraform.tfvars and fill in. terraform.tfvars is git-ignored.
+# Contains no secrets - only an account number, your IP and a key path.
+
+# The named AWS CLI profile. Set explicitly so an AWS_PROFILE in your shell
+# cannot send these resources to a different account.
+aws_profile = "crestaneb"
+
+# The 12-digit account these resources belong in. Terraform refuses to run
+# against any other account.
+# Find it with:
+#   aws sts get-caller-identity --profile crestaneb --query Account --output text
+aws_account_id = "000000000000"
+
+# Your public IP as a /32. Find it with: curl -s https://checkip.amazonaws.com
+# Terraform rejects 0.0.0.0/0 here.
+ssh_allowed_cidr = "0.0.0.0/32"
+
+# Public half of the key pair. The private key stays on your machine.
+# Create one with:
+#   ssh-keygen -t ed25519 -f ~/.ssh/claims-tracker -C "claims-tracker"
+ssh_public_key_path = "~/.ssh/claims-tracker.pub"
+
+# Optional overrides. The project's SCPs restrict regional services to
+# eu-north-1, so changing the region will fail.
+# aws_region     = "eu-north-1"
+# instance_type  = "t3.micro"
+# root_volume_gb = 20
