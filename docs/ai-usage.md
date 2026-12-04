@@ -1,0 +1,183 @@
+# AI usage log
+
+A factual record of where an AI assistant (Claude, via Claude Code) was used on
+this assessment, kept per task. The assessment requires this declaration.
+
+The approach-and-challenges write-ups, the Task 7 incident response procedures
+and the AI reflection answers are written by me, not generated.
+
+---
+
+## Task 1 — Version control integration
+
+**What I asked for**
+A Flask + PostgreSQL claims app matching a spec I had already written myself:
+one `claims` table, the status flow, the six routes, synthetic Kenyan seed
+data, and `.gitignore` / `.env.example` / README. I specified the stack, the
+schema, the routes and the status rules; the assistant wrote the code to that
+spec.
+
+**What it produced**
+- `.gitignore`
+- `app/schema.sql`, `app/seed.sql`
+- `app/db.py`, `app/app.py`
+- `app/templates/base.html`, `index.html`, `new.html`, `error.html`
+- `app/requirements.txt`
+- `.env.example`
+- `README.md`
+
+**What I changed or questioned**
+_(to fill in)_
+
+**What it got wrong, or corrected after testing**
+_(to fill in)_
+
+---
+
+## Task 2 — Containerization with Docker
+
+**What I asked for**
+A Dockerfile and a Compose file for the app from Task 1, under constraints I
+set: the container must run as a non-root user, Postgres must never be
+published to the host or the internet, and all configuration must come from
+environment variables.
+
+**What it produced**
+- `Dockerfile`
+- `docker-compose.yml`
+- `.dockerignore`
+- updated `.env.example` (Compose-shaped) and `README.md`
+
+**What I changed or questioned**
+_(to fill in)_
+
+**What it got wrong, or corrected after testing**
+- Three bugs in its own throwaway test scripts, not in the delivered files:
+  a `curl` fallback that printed the failure code twice, a process count that
+  used `ps` (absent from `python:3.12-slim`), and a later count that matched
+  the checking process's own command line and reported 7 gunicorn processes
+  instead of 3.
+- More usefully: it claimed the `pg_advisory_xact_lock` in `db.py` was what
+  stopped duplicate seeding across gunicorn workers. Removing the lock and
+  starting 8 workers still produced exactly 9 rows, twice, so the claim was
+  not demonstrated. Isolating it properly — pre-creating the table and taking
+  the DDL out of the transaction — gave 9 rows with the lock and 54 without.
+  So the lock does work, but in the committed code the `CREATE TABLE IF NOT
+  EXISTS` / `CREATE INDEX IF NOT EXISTS` in the same transaction were already
+  serialising the workers. The original comment overstated the lock's role and
+  has been corrected.
+
+---
+
+## Task 3 — Cloud infrastructure
+
+**What I asked for**
+Terraform for a VPC, public subnet, internet gateway, route table, security
+group, Ubuntu EC2 instance, Elastic IP and a cloud-init script that installs
+Docker and Nginx, serves a custom landing page and proxies to the app. I set
+the constraints: SSH restricted to my own address, no other inbound port, and
+the application never exposed directly.
+
+**What it produced**
+- `infra/versions.tf`, `variables.tf`, `network.tf`, `security.tf`,
+  `compute.tf`, `outputs.tf`, `terraform.tfvars.example`
+- `infra/cloud-init/user-data.yaml.tftpl`
+- `ProxyFix` added to `app/app.py` so URLs work behind the `/app/` prefix
+- `.gitignore` corrected to stop ignoring `.terraform.lock.hcl`
+
+**What I changed or questioned**
+_(to fill in)_
+
+**What it got wrong, or corrected after testing**
+- Its first `.gitignore` excluded `.terraform.lock.hcl`. That file pins
+  provider versions and is supposed to be committed; ignoring it defeats
+  reproducible builds. Corrected.
+- Its local nginx test reported "config fails to parse". The failure came from
+  the test's own substitution of the upstream address, not the real config.
+- It asserted a redirect test was failing. The app was correct: Werkzeug
+  returns a relative `Location` header, which the test was not reading.
+- Its functional suite passed once and then failed six checks on a second run,
+  because the tests mutate claim rows and never reset them. Fixed by
+  truncating and re-seeding at the start of the run.
+
+- **The big one.** It probed seven AWS regions, found `ec2:*` and `ssm:*`
+  denied by an organization SCP in all of them, and told me EC2 was blocked
+  account-wide and that I had to switch to Lightsail, a new AWS account or
+  GCP. It had not tested `eu-north-1`, which is this project's home region and
+  the one place the SCP permits regional services. I knew the project had a
+  home region and told it to retest there, where a dry-run succeeded. It had
+  generalised a negative from an incomplete sample and presented it as proven.
+  `CLAUDE.md` now records the rule: a denial in one region says nothing about
+  another.
+- A smaller one in the same area: it designed a test around
+  `--image-id resolve:ssm:...`, which fails at the SSM lookup before EC2
+  authorisation is ever evaluated. The result looked like an EC2 answer but
+  was not one. Repeating it with a literal AMI ID gave the real answer.
+- `terraform apply` failed on one of thirteen resources because it wrote
+  `"SSH from the operator's address only"` as a security group rule
+  description, and AWS rejects apostrophes there. Twelve resources were
+  created and the SSH rule was not, which left port 22 closed rather than
+  open. Fixed by removing the apostrophe and re-applying.
+
+**Status: deployed.** 13 resources in `eu-north-1`, verified by 25 checks over
+SSH and the AWS API.
+
+---
+
+## Task 4 — Cloud storage
+
+**What I asked for**
+A private S3 bucket in the same Terraform stack, then a demonstration of
+upload, access control and retrieval from the command line. I set the
+constraints: Block Public Access on, encryption on, versioning on, and sharing
+by presigned URL only, never a public ACL.
+
+**What it produced**
+- `infra/storage.tf` (bucket, public access block, ownership controls,
+  versioning, encryption, lifecycle rules, TLS-only bucket policy)
+- bucket outputs in `infra/outputs.tf`
+- `docs/task-04-storage.md`
+
+**What I changed or questioned**
+_(to fill in)_
+
+**What it got wrong, or corrected after testing**
+- Its first demonstration run reported 10 failures that were all one bug in
+  its own script: it had exported `MSYS_NO_PATHCONV=1` for Docker, which also
+  stopped Git Bash translating local paths for the AWS CLI, so every local
+  file argument was passed as `/c/Users/...` and could not be found. The
+  permission checks in the same run were genuine; the file operations were
+  not. Using Windows-style paths for the CLI arguments fixed it.
+- Two things it added beyond what I asked for, and justified when challenged:
+  lifecycle rules (versioning otherwise keeps every overwrite forever, and
+  incomplete multipart uploads are billed) and a bucket policy denying
+  non-TLS requests.
+
+---
+
+## Task 5 — Infrastructure as code
+
+**What I asked for**
+No new infrastructure. Task 3 and Task 5 share one Terraform stack, so this
+was about proving the stack is correct IaC rather than writing more of it:
+show the dependency graph, show it is idempotent, and prove it detects and
+repairs drift. I asked for the write-up of state handling to be honest about
+the local-state weakness rather than glossing it.
+
+**What it produced**
+- `docs/task-05-iac.md`
+- a drift test: delete a security group rule with the AWS CLI, then show
+  `terraform plan` catching it and `apply` repairing it
+
+**What I changed or questioned**
+_(to fill in)_
+
+**What it got wrong, or corrected after testing**
+- Its first attempt to print the dependency graph produced nothing, because
+  the filter it wrote did not match `terraform graph` output. It then showed
+  the `plan -destroy` list and described it as destroy order, which is wrong:
+  that output is sorted alphabetically and says nothing about ordering. Both
+  corrected after looking at the raw output.
+
+**Status: verified.** 21 resources, 24 dependency edges, idempotent, and drift
+repaired in 2 seconds with 8 of 8 checks passing.
