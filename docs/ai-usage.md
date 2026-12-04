@@ -235,3 +235,50 @@ mismatch could only surface once GitHub actually minted a token.
 
 **Status: deployed.** Pipeline run 47311482358 green; the instance runs the
 image built from the commit it deployed.
+
+---
+
+## Task 7 — Site reliability engineering
+
+**What I asked for**
+Prometheus, Grafana and Alertmanager on the instance, not exposed to the
+internet, reached through an SSH tunnel. Alert rules on what is worth
+alerting on. I wrote the incident response procedures and the runbook myself;
+the assistant was only allowed to produce the skeleton and a checklist of what
+a good version covers.
+
+**What it produced**
+- `monitoring/prometheus/prometheus.yml`, `monitoring/prometheus/alerts.yml`
+- `monitoring/alertmanager/alertmanager.yml`, `monitoring/alert-sink/nginx.conf`
+- `monitoring/grafana/` provisioning and one dashboard
+- monitoring services added to `deploy/docker-compose.prod.yml`
+- `infra/monitoring.tf` (SNS topic, three CloudWatch alarms)
+- `docs/task-07-sre.md`
+- `docs/runbook.md` as an empty skeleton only
+
+**What I changed or questioned**
+- It was going to run all the monitoring on the box it watches and leave it
+  there. I pushed back: if the instance dies the alerts die with it. It then
+  checked and found SNS and CloudWatch are both permitted in eu-north-1, and
+  added alarms that AWS evaluates outside the instance.
+- _(more to fill in)_
+
+**What it got wrong, or corrected after testing**
+- It sized the box wrong. The monitoring stack needs about 400 MiB and the
+  t3.micro had 381 MiB available, so it would have been killed for memory. It
+  measured this before deploying rather than after, and moved to t3.small.
+- Three of its first monitoring checks reported failures that were not real:
+  it read a root-only `.env` without sudo and concluded Grafana was not
+  provisioned, when it was, and it miscounted the alert rules.
+- Its first fire drill hung and reported nothing. Its second said
+  `ApplicationDown` never fired. Both were wrong. The alert had fired
+  correctly; the script split the alerts JSON on `{`, which puts the alert
+  name and its state on different lines, so it never matched. Prometheus's own
+  `ALERTS` history showed pending at 10:54:19 and firing at 10:56:19, exactly
+  the configured two minutes.
+- The same drill also failed silently because `docker compose` was run as the
+  `ubuntu` user, which cannot read the root-only `.env`. That one turned out
+  to be worth knowing operationally and is now noted in the runbook.
+
+**Status: deployed.** 17 verification checks passing, and a fire drill that
+took an alert from metric to delivered notification and back to resolved.
