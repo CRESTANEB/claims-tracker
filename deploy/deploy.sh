@@ -56,7 +56,10 @@ docker compose up -d --remove-orphans
 log "waiting for health"
 healthy=0
 for _ in $(seq 1 30); do
-  if curl -fsS --max-time 5 http://127.0.0.1:8000/health | grep -q '"ok"'; then
+  # Errors are discarded: the first attempts fail while gunicorn is still
+  # binding, and a connection-reset message in the deploy log reads like a
+  # fault when it is just the wait working.
+  if curl -fsS --max-time 5 http://127.0.0.1:8000/health 2>/dev/null | grep -q '"ok"'; then
     healthy=1
     break
   fi
