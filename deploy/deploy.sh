@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Runs on the EC2 instance, started by SSM Run Command.
+# Usage: deploy.sh <bucket> <tag>
+#
+# Pulls the image the pipeline built, swaps it in, and rolls back if the new
+# version does not come up healthy.
+set -euo pipefail
+
+BUCKET="$1"
+TAG="$2"
+APP_DIR=/opt/claims-tracker
+IMAGE="claims-tracker:${TAG}"
+
+cd "$APP_DIR"
+
+log() { echo "[deploy $(date -u +%H:%M:%S)] $*"; }
+
+# --- first run only: create the database password ------------------------
+# Generated on the instance and never leaves it. Not in git, not in Terraform
+# state, not in GitHub. Secrets Manager and SSM Parameter Store would be the
+# usual homes for this; both are denied by the account's service control
+# policies, so the next best thing is a file only root can read.
+if [ ! -f .env ]; then
+  log "first deploy: generating database credentials"
+  umask 077
+  cat > .env <<EOF
+DB_NAME=claims
+DB_USER=claims_app
+DB_PASSWORD=$(openssl rand -hex 24)
+APP_IMAGE=${IMAGE}
+EOF
+  chmod 600 .env
+fi
+
+PREVIOUS_IMAGE="$(grep '^APP_IMAGE=' .env | cut -d= -f2- || true)"
+log "current image: ${PREVIOUS_IMAGE:-none}"
+log "new image:     ${IMAGE}"
+
+# --- fetch the artifact ---------------------------------------------------
+# Credentials come from the instance role through the metadata service. No
+# access key is stored on this machine.
+log "downloading artifact"
+aws s3 cp "s3://${BUCKET}/artifacts/claims-tracker-${TAG}.tar.gz" /tmp/image.tar.gz --quiet
+aws s3 cp "s3://${BUCKET}/artifacts/docker-compose.prod.yml" docker-compose.yml --quiet
+
+log "loading image"
+gunzip -c /tmp/image.tar.gz | docker load
+rm -f /tmp/image.tar.gz
+
+# --- swap in the new version ---------------------------------------------
+sed -i "s|^APP_IMAGE=.*|APP_IMAGE=${IMAGE}|" .env
+log "starting containers"
+docker compose up -d --remove-orphans
+
+# --- prove it works, or go back ------------------------------------------
+log "waiting for health"
+healthy=0
+for _ in $(seq 1 30); do
+  if curl -fsS --max-time 5 http://127.0.0.1:8000/health | grep -q '"ok"'; then
+    healthy=1
+    break
+  fi
+  sleep 3
+done
+
+if [ "$healthy" != "1" ]; then
+  log "NEW VERSION UNHEALTHY"
+  docker compose logs --tail 40 app || true
+  if [ -n "$PREVIOUS_IMAGE" ] && [ "$PREVIOUS_IMAGE" != "$IMAGE" ] \
+     && docker image inspect "$PREVIOUS_IMAGE" >/dev/null 2>&1; then
+    log "rolling back to ${PREVIOUS_IMAGE}"
+    sed -i "s|^APP_IMAGE=.*|APP_IMAGE=${PREVIOUS_IMAGE}|" .env
+    docker compose up -d
+    log "rolled back"
+  else
+    log "no previous image to roll back to"
+  fi
+  exit 1
+fi
+
+log "healthy"
+
+# Keep the previous image so a rollback is possible, drop anything older.
+docker image prune -af --filter "until=24h" >/dev/null 2>&1 || true
+
+log "deployed ${IMAGE}"
