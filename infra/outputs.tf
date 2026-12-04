@@ -42,3 +42,8 @@ output "ami_id" {
   description = "Which Ubuntu image was actually chosen."
   value       = data.aws_ami.ubuntu.id
 }
+
+output "github_actions_role_arn" {
+  description = "Role GitHub Actions assumes through OIDC. Set as the AWS_ROLE_ARN repository variable."
+  value       = aws_iam_role.github_actions.arn
+}

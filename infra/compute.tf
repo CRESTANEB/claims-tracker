@@ -30,6 +30,10 @@ resource "aws_instance" "app" {
 
   vpc_security_group_ids = [aws_security_group.web.id]
 
+  # Lets the SSM agent register the instance, and lets the deploy read its
+  # build artifact from S3. No SSH key or AWS access key is involved.
+  iam_instance_profile = aws_iam_instance_profile.app.name
+
   user_data = templatefile("${path.module}/cloud-init/user-data.yaml.tftpl", {
     app_port     = var.app_port
     project_name = var.project_name
