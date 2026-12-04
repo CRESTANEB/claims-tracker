@@ -1,0 +1,33 @@
+# Secrets and local config
+.env
+*.pem
+*.key
+
+# Terraform
+# State holds resource IDs and any secret Terraform touched, in plain text.
+*.tfstate
+*.tfstate.*
+.terraform/
+*.tfvars
+!*.tfvars.example
+# Saved plans can contain variable values, including sensitive ones.
+tfplan
+*.tfplan
+# .terraform.lock.hcl is deliberately NOT ignored: it pins provider versions
+# and belongs in the repo so every run uses the same ones.
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local working notes, not part of the submission
+CLAUDE.md
