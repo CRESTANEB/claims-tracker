@@ -111,7 +111,7 @@ jobs:
             --document-name AWS-RunShellScript \
             --comment "deploy ${{ github.sha }}" \
             --parameters commands="[
-              'set -euo pipefail',
+              'set -eu',
               'aws s3 cp s3://${{ vars.ARTIFACT_BUCKET }}/artifacts/deploy.sh /tmp/deploy.sh --quiet',
               'chmod +x /tmp/deploy.sh',
               '/tmp/deploy.sh ${{ vars.ARTIFACT_BUCKET }} ${{ github.sha }}'

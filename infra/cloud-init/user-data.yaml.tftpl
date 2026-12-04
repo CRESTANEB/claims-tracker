@@ -11,6 +11,7 @@ packages:
   - ca-certificates
   - curl
   - gnupg
+  - unzip
 
 write_files:
   - path: /var/www/landing/index.html
@@ -148,6 +149,15 @@ write_files:
       }
 
 runcmd:
+  # --- AWS CLI v2 ---
+  # The deploy script runs on this instance and pulls its build artifact from
+  # S3, so the CLI has to be here. Ubuntu's apt package is v1 and out of date;
+  # this is the official v2 installer.
+  - curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o /tmp/awscliv2.zip
+  - unzip -q /tmp/awscliv2.zip -d /tmp
+  - /tmp/aws/install
+  - rm -rf /tmp/aws /tmp/awscliv2.zip
+
   # --- Docker, from Docker's own apt repository ---
   - install -m 0755 -d /etc/apt/keyrings
   - curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
