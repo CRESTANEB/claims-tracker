@@ -181,3 +181,46 @@ _(to fill in)_
 
 **Status: verified.** 21 resources, 24 dependency edges, idempotent, and drift
 repaired in 2 seconds with 8 of 8 checks passing.
+
+---
+
+## Task 6 — CI/CD pipeline
+
+**What I asked for**
+A pipeline that tests, builds, stores the build in S3 and deploys to the EC2
+instance. I set the constraints: GitHub Actions authenticates with OIDC and no
+long-lived access keys, and the deploy goes through SSM Run Command so port 22
+is never opened to GitHub.
+
+**What it produced**
+- `infra/iam.tf` (GitHub OIDC provider, deploy role, instance role and profile)
+- `.github/workflows/deploy.yml`
+- `deploy/deploy.sh`, `deploy/docker-compose.prod.yml`
+- `tests/conftest.py`, `tests/test_app.py`, `requirements-dev.txt`
+- `.gitattributes`
+- `docs/task-06-pipeline.md`
+
+**What I changed or questioned**
+- I told it to use my own address on the commits rather than the GitHub
+  no-reply one it had chosen. It rewrote all 21 commits, which was safe only
+  because nothing had been pushed yet.
+
+**What it got wrong, or corrected after testing**
+- It wrote `set -euo pipefail` into the commands sent through SSM.
+  `AWS-RunShellScript` runs them under dash, which has no `pipefail`, and the
+  first deploy failed with `Illegal option -o pipefail`.
+- Its cloud-init never installed the AWS CLI, so the instance could not
+  download its own build artifact: `aws: not found`. It had written a deploy
+  script that assumed a tool it had not installed.
+- One test expectation was wrong rather than the code: it asserted three
+  submitted claims in the seed data when there are four.
+- Its first test suite passed once and failed on the second run, the same
+  isolation mistake it had made in the shell tests earlier. Fixed with a
+  truncate-and-reseed fixture.
+- **It put my real home IP address into `docs/task-05-iac.md`**, in a file the
+  assessors read, while writing up the drift test. The pre-push secret scan
+  caught it. The working tree was fixed and the history rewritten so the
+  address does not appear in any commit.
+
+Both the shell-option bug and the missing CLI were caught by running the
+deploy manually before wiring up GitHub, not by the pipeline.

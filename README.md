@@ -221,6 +221,30 @@ claims-tracker/
 Later tasks add `.github/workflows/` (Task 6), `monitoring/` (Task 7) and
 `kvm/` (bonus).
 
+## Tests
+
+```bash
+pip install -r app/requirements.txt -r requirements-dev.txt
+DB_HOST=localhost DB_PORT=5432 DB_NAME=claims DB_USER=claims_app \
+  DB_PASSWORD=... pytest tests -q
+```
+
+41 tests covering the status rules, every validation rejection, the status
+filter, and the metrics endpoint. Each test starts from the same nine seed
+rows, so the suite can be run repeatedly.
+
+## Deployment
+
+Pushing to `main` runs [the pipeline](.github/workflows/deploy.yml): tests,
+builds the image, stores it in S3 and deploys it to the instance with SSM Run
+Command. GitHub authenticates to AWS with OIDC — the repository holds **no AWS
+credentials**, and port 22 is never opened to GitHub.
+
+See [`docs/task-06-pipeline.md`](docs/task-06-pipeline.md).
+
 ## Documentation
 
+- [`docs/task-04-storage.md`](docs/task-04-storage.md) — cloud storage
+- [`docs/task-05-iac.md`](docs/task-05-iac.md) — infrastructure as code
+- [`docs/task-06-pipeline.md`](docs/task-06-pipeline.md) — CI/CD pipeline
 - [`docs/ai-usage.md`](docs/ai-usage.md) — what AI was used for, per task
