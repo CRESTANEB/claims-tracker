@@ -1,0 +1,15 @@
+# Normalise line endings in the repository to LF.
+* text=auto
+
+# These are read or executed on Linux. Windows CRLF endings would leave a
+# trailing carriage return on every line, which breaks shell commands inside
+# cloud-init, and the entrypoint of anything run in a container.
+*.sh      text eol=lf
+*.tftpl   text eol=lf
+*.yaml    text eol=lf
+*.yml     text eol=lf
+*.sql     text eol=lf
+*.py      text eol=lf
+*.tf      text eol=lf
+Dockerfile text eol=lf
+.env.example text eol=lf
