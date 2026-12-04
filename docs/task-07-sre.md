@@ -194,3 +194,41 @@ alerts resolved on their own, and Alertmanager returned to holding nothing.
 
 `up{job="claims-app"}` recorded 11 consecutive zero samples across the
 outage, so the detection was real rather than inferred.
+
+### The off-instance path, end to end
+
+The in-box drill proves Prometheus and Alertmanager work. It does not prove a
+human is told when the instance itself is gone, which is what the CloudWatch
+alarms exist for. That path was tested separately by forcing an alarm:
+
+```bash
+aws cloudwatch set-alarm-state \
+  --alarm-name claims-tracker-instance-status-failed \
+  --state-value ALARM --state-reason "End-to-end notification test"
+```
+
+CloudWatch's own action history recorded the result:
+
+```
+Successfully executed action arn:aws:sns:eu-north-1:...:claims-tracker-alerts
+```
+
+for both the `ALARM` transition and the `OK` one, and both emails arrived. The
+subscription shows a real subscription ARN rather than `PendingConfirmation`,
+which is the difference between a topic that exists and one that delivers.
+
+Forcing the state with `set-alarm-state` tests the notification path, not the
+metric threshold. The thresholds themselves are left to be proved by the
+metric, not by hand.
+
+### Monitoring survives a deploy
+
+After a full pipeline deploy, all seven containers were still running:
+
+```
+alert-sink  alertmanager  app  db  grafana  node-exporter  prometheus
+```
+
+The deploy replaces the application image and leaves the monitoring services
+alone, so a release does not blind the monitoring that would report a bad
+release.
