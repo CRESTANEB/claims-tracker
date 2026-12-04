@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Claims Tracker{% endblock %}</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 70rem; padding: 0 1rem; color: #1b1b1f; }
+    header { display: flex; align-items: baseline; gap: 1.5rem; border-bottom: 2px solid #4b2e83; padding-bottom: .75rem; }
+    h1 { font-size: 1.4rem; margin: 0; color: #4b2e83; }
+    a { color: #4b2e83; }
+    table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+    th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid #ddd; font-size: .92rem; }
+    th { background: #f4f2f8; }
+    td.amount { text-align: right; white-space: nowrap; }
+    .status { padding: .1rem .5rem; border-radius: 1rem; font-size: .8rem; }
+    .status-submitted { background: #e8e8ef; }
+    .status-approved  { background: #dff0d8; }
+    .status-rejected  { background: #f5d6d6; }
+    .status-paid      { background: #d6e4f5; }
+    .filters { margin-top: 1rem; font-size: .9rem; }
+    .filters a { margin-right: .6rem; }
+    .filters a.on { font-weight: 700; text-decoration: none; }
+    form.inline { display: inline; }
+    button { cursor: pointer; font-size: .8rem; padding: .15rem .5rem; }
+    label { display: block; margin-top: .8rem; font-size: .9rem; }
+    input, select { padding: .4rem; width: 100%; max-width: 24rem; font-size: .95rem; }
+    .error { background: #f5d6d6; padding: .6rem .8rem; margin-top: 1rem; border-left: 4px solid #a33; }
+    .muted { color: #666; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1><a href="{{ url_for('list_claims') }}" style="text-decoration:none">Claims Tracker</a></h1>
+    <a href="{{ url_for('new_claim_form') }}">New claim</a>
+  </header>
+  {% block content %}{% endblock %}
+</body>
+</html>

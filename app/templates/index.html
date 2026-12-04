@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="filters">
+  Filter:
+  <a href="{{ url_for('list_claims') }}" class="{{ 'on' if not selected }}">all</a>
+  {% for status in statuses %}
+    <a href="{{ url_for('list_claims', status=status) }}"
+       class="{{ 'on' if selected == status }}">{{ status }}</a>
+  {% endfor %}
+</div>
+
+{% if not claims %}
+  <p class="muted">No claims to show.</p>
+{% else %}
+<table>
+  <thead>
+    <tr>
+      <th>#</th><th>Facility</th><th>Insurer</th><th>Member</th>
+      <th style="text-align:right">Amount (KES)</th><th>Status</th><th>Created</th><th>Move to</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for claim in claims %}
+    <tr>
+      <td>{{ claim.id }}</td>
+      <td>{{ claim.facility }}</td>
+      <td>{{ claim.insurer }}</td>
+      <td>{{ claim.member_number }}</td>
+      <td class="amount">{{ claim.amount_kes | kes }}</td>
+      <td><span class="status status-{{ claim.status }}">{{ claim.status }}</span></td>
+      <td class="muted">{{ claim.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td>
+        {% for next_status in moves[claim.status] | sort %}
+          <form class="inline" method="post" action="{{ url_for('change_status', claim_id=claim.id) }}">
+            <input type="hidden" name="status" value="{{ next_status }}">
+            <button type="submit">{{ next_status }}</button>
+          </form>
+        {% else %}
+          <span class="muted">final</span>
+        {% endfor %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}
