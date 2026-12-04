@@ -27,7 +27,14 @@ spec.
 - `README.md`
 
 **What I changed or questioned**
-_(to fill in)_
+- The whole specification was mine before any code existed: the single
+  `claims` table and its columns, the four statuses and the exact moves
+  allowed between them, the six routes, and what was out of scope. The
+  assistant implemented that spec; it did not choose it.
+- I set the rules it had to work inside: build the smallest thing that meets
+  the brief, parameterised SQL everywhere, all configuration from environment
+  variables, containers as a non-root user, and Postgres never published.
+- I required `.gitignore` to be the first commit, before any code.
 
 **What it got wrong, or corrected after testing**
 _(to fill in)_
@@ -49,7 +56,13 @@ environment variables.
 - updated `.env.example` (Compose-shaped) and `README.md`
 
 **What I changed or questioned**
-_(to fill in)_
+- The non-root container user and keeping Postgres off the host were my
+  constraints, not its suggestions.
+- I questioned its claim that the advisory lock was what prevented duplicate
+  seeding. It had asserted that without testing it. When it did test, removing
+  the lock changed nothing twice over, and only a third experiment isolated
+  it. The comment in `db.py` now says what was measured rather than what was
+  assumed.
 
 **What it got wrong, or corrected after testing**
 - Three bugs in its own throwaway test scripts, not in the delivered files:
@@ -86,7 +99,18 @@ the application never exposed directly.
 - `.gitignore` corrected to stop ignoring `.terraform.lock.hcl`
 
 **What I changed or questioned**
-_(to fill in)_
+- **It told me EC2 was blocked across the whole account and that I had to
+  switch to Lightsail, a new AWS account, or GCP.** That was wrong. It had
+  probed seven regions and never tested `eu-north-1`, which is this project's
+  home region. I knew the project had one and told it to retest there, where
+  a dry run succeeded immediately. The entire cloud half of the assessment
+  would have been rebuilt on the wrong platform if I had taken its conclusion
+  at face value.
+- I set the region, the profile and the account, and told it to confirm the
+  account before every command that creates or changes anything. That rule is
+  now in `CLAUDE.md`.
+- I ruled out using my employer's AWS profiles for a personal assessment.
+- SSH restricted to my own address as a `/32` was my requirement.
 
 **What it got wrong, or corrected after testing**
 - Its first `.gitignore` excluded `.terraform.lock.hcl`. That file pins
@@ -139,7 +163,12 @@ by presigned URL only, never a public ACL.
 - `docs/task-04-storage.md`
 
 **What I changed or questioned**
-_(to fill in)_
+- Private bucket, Block Public Access on, encryption on, versioning on, and
+  sharing by presigned URL rather than any public ACL were all my decisions,
+  set before the task started.
+- It added lifecycle rules and a TLS-only bucket policy that I had not asked
+  for. I kept them after it justified each one, but I made it flag the
+  additions rather than fold them in silently.
 
 **What it got wrong, or corrected after testing**
 - Its first demonstration run reported 10 failures that were all one bug in
@@ -170,7 +199,10 @@ the local-state weakness rather than glossing it.
   `terraform plan` catching it and `apply` repairing it
 
 **What I changed or questioned**
-_(to fill in)_
+- Keeping Terraform state local and git-ignored was my decision, and I told
+  it to write that up as the weakness it is rather than gloss over it.
+- I asked for proof that the stack actually self-heals rather than just a
+  description of it, which is where the drift test came from.
 
 **What it got wrong, or corrected after testing**
 - Its first attempt to print the dependency graph produced nothing, because
@@ -261,7 +293,11 @@ a good version covers.
   there. I pushed back: if the instance dies the alerts die with it. It then
   checked and found SNS and CloudWatch are both permitted in eu-north-1, and
   added alarms that AWS evaluates outside the instance.
-- _(more to fill in)_
+- I chose the address the CloudWatch alarms notify, and confirmed the SNS
+  subscription myself.
+- The runbook and the incident response procedures are mine. It was only
+  allowed to produce the skeleton and a checklist of what a good version
+  covers.
 
 **What it got wrong, or corrected after testing**
 - It sized the box wrong. The monitoring stack needs about 400 MiB and the
@@ -282,3 +318,38 @@ a good version covers.
 
 **Status: deployed.** 17 verification checks passing, and a fire drill that
 took an alert from metric to delivered notification and back to resolved.
+
+---
+
+## Bonus task — Linux virtualisation with KVM
+
+**What I asked for**
+A KVM guest running Linux, reachable over SSH, with sensible resource
+allocation. I asked it to check my machine before proposing anything, because
+Docker Desktop was already using Hyper-V and I did not want that disturbed.
+
+**What it produced**
+- `docs/bonus-kvm.md`
+- install and build scripts for the WSL2 distro
+
+**What I changed or questioned**
+- I would not give it my WSL password, and it was blocked from escalating to
+  root itself, so every privileged step was one I ran and reviewed first. That
+  turned out to be useful: I read each install script before running it.
+- I called time on this task. It had told me twice that the next attempt would
+  be the last and then kept going, and the failures had drifted away from KVM
+  into successive WSL2 layers. The three graded write-ups were still unwritten
+  and worth more than a bonus.
+
+**What it got wrong, or corrected after testing**
+- It tried to install `qemu-kvm`, which does not exist on Ubuntu 26.04. It had
+  used the package name from older guides without checking the release.
+- It corrupted its own download by resuming a failed transfer, producing an
+  image that `qemu-img info` called valid and `qemu-img check` called
+  undamaged, while two thirds of the file was missing. Only the published
+  SHA256 caught it. It then spent two rounds blaming the guest before reading
+  the guest's console, which showed it booting perfectly.
+
+**Status: partially complete.** Hardware-accelerated guest with the specified
+resources, booting cleanly. SSH not achieved: WSL2 does not attach the guest
+tap device to the libvirt bridge, and that cannot be changed without root.
