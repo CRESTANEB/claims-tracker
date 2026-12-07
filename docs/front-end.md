@@ -189,7 +189,11 @@ as deliberate trades rather than left to be discovered.
 
 ## Known gap
 
-The layout has not been viewed in a browser by the assistant that wrote it —
-the sandbox refused to run a headless browser, so there are no screenshots in
-this repository. It was verified by reading the served HTML, by the test suite,
-and by opening it manually. Rendering in a real browser was a human step.
+There are no screenshots in this repository, and no automated visual check.
+The layout was verified by reading the served HTML, by the test suite, and by
+opening it in a browser and looking at it.
+
+That last step is not a formality. The sticky-header bug above was invisible
+to every automated check and obvious on sight, and it was a screenshot that
+found it. A rendering check in CI — even a single screenshot diff — would
+close that gap, and its absence is the weakest part of the front-end work.

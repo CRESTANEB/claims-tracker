@@ -16,8 +16,8 @@ seed data are invented. No real patient, member or facility information is used.
 
 | Role | Username | Password |
 | --- | --- | --- |
-| Manager | `manager` | _(fill in before submitting)_ |
-| Clerk | `clerk` | _(fill in before submitting)_ |
+| Manager | `manager` | `be1c89a4f4b4250c` |
+| Clerk | `clerk` | `a14ce07212000171` |
 
 These are demonstration accounts on an instance holding only synthetic data.
 See [Signing in](#signing-in) for how they are generated and what is
@@ -36,6 +36,25 @@ deliberately traded away.
 | 7 — SRE | [`monitoring/`](monitoring/) | [`docs/task-07-sre.md`](docs/task-07-sre.md) and [`docs/runbook.md`](docs/runbook.md) |
 | Bonus — KVM | — | [`docs/bonus-kvm.md`](docs/bonus-kvm.md) |
 | AI declaration | — | [`docs/ai-reflection.md`](docs/ai-reflection.md) and [`docs/ai-usage.md`](docs/ai-usage.md) |
+
+### How to reach everything
+
+| What | Where | Access |
+| --- | --- | --- |
+| Landing page | http://13.63.25.252/ | Open |
+| The application | http://13.63.25.252/app/ | Sign in with the accounts above |
+| Health check | http://13.63.25.252/health | Open — returns `{"status":"ok"}` |
+| Pipeline runs | [Actions](../../actions) | GitHub |
+| Prometheus | `http://localhost:9090` | SSH tunnel only — see [Monitoring](#monitoring) |
+| Alertmanager | `http://localhost:9093` | SSH tunnel only |
+| Grafana | `http://localhost:3000` | SSH tunnel only; password is on the instance |
+| Application metrics | `/metrics` on the app container | Not proxied by Nginx, deliberately |
+
+Nothing in the monitoring stack is reachable from the internet. There is no
+security group rule for any of those ports and Nginx does not proxy them, so
+reaching them means an SSH tunnel to the instance. That is the intended
+design, not an oversight — the tunnel command is in
+[Monitoring](#monitoring) and in [`docs/runbook.md`](docs/runbook.md).
 
 ### At a glance
 
@@ -90,14 +109,11 @@ Account passwords are **not in this repository**. They are written to
 
 ### Demonstration accounts
 
-| Role | Username | Password |
-| --- | --- | --- |
-| Manager | `manager` | _(fill in before submitting)_ |
-| Clerk | `clerk` | _(fill in before submitting)_ |
+The credentials are in [Start here](#start-here) at the top of this file.
 
-These are demonstration accounts on an instance holding nothing but synthetic
-data, and the passwords above are published deliberately so that anyone
-assessing this can open it.
+They are demonstration accounts on an instance holding nothing but synthetic
+data, and they are published deliberately so that anyone assessing this can
+open it.
 
 **No password is in this repository or in the pipeline.** The deploy generates
 both on the instance on first run and writes them to `/opt/claims-tracker/.env`,
