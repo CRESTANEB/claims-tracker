@@ -1,3 +1,5 @@
+# Finds the newest Ubuntu 24.04 image. Used to CHOOSE an AMI, not to track
+# one: see the pinning note below and in variables.tf.
 data "aws_ami" "ubuntu" {
   most_recent = true
   owners      = ["099720109477"] # Canonical's official account ID
@@ -13,6 +15,22 @@ data "aws_ami" "ubuntu" {
   }
 }
 
+locals {
+  # Wiring `ami` straight to a most_recent data source looks convenient and is
+  # a trap. Canonical publishes a new Ubuntu image every few weeks; the data
+  # source then returns a different id, `ami` forces replacement, and the next
+  # apply destroys a running instance -- including the Docker volume holding
+  # the claims -- without anyone having changed a line of Terraform.
+  #
+  # That is exactly what happened here: an apply planned 2 to destroy purely
+  # because a new image had been published upstream.
+  #
+  # So the id is pinned in a variable, and the data source is kept to look up
+  # what the current image is. Moving to a newer one is then a deliberate edit
+  # with a visible plan, which is what replacing a server should be.
+  ami_id = var.ami_id != "" ? var.ami_id : data.aws_ami.ubuntu.id
+}
+
 # Only the public half is uploaded. The private key stays on the laptop and
 # Terraform never reads it, so it cannot end up in state.
 resource "aws_key_pair" "operator" {
@@ -23,7 +41,7 @@ resource "aws_key_pair" "operator" {
 }
 
 resource "aws_instance" "app" {
-  ami           = data.aws_ami.ubuntu.id
+  ami           = local.ami_id
   instance_type = var.instance_type
   subnet_id     = aws_subnet.public.id
   key_name      = aws_key_pair.operator.key_name

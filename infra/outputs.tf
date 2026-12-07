@@ -40,7 +40,7 @@ output "bucket_arn" {
 
 output "ami_id" {
   description = "Which Ubuntu image was actually chosen."
-  value       = data.aws_ami.ubuntu.id
+  value       = local.ami_id
 }
 
 output "github_actions_role_arn" {

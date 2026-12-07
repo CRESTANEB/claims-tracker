@@ -112,6 +112,73 @@ on the state bucket. It is local here because the project is single-operator
 and short-lived, and because a remote backend would mean creating state
 infrastructure before any of the infrastructure it tracks.
 
+## The AMI that would have deleted the database
+
+The instance originally took its image straight from a `most_recent` data
+source:
+
+```hcl
+data "aws_ami" "ubuntu" {
+  most_recent = true
+  ...
+}
+
+resource "aws_instance" "app" {
+  ami = data.aws_ami.ubuntu.id
+}
+```
+
+That reads as "always run a current Ubuntu" and behaves as something else
+entirely. `ami` is a replacement-forcing attribute. Canonical publishes a new
+Ubuntu image every few weeks, so the data source quietly starts returning a
+different id, and the next `terraform apply` destroys the running instance to
+build a new one — with nobody having edited a line of Terraform.
+
+This was not hypothetical. A routine drift check returned:
+
+```
+# aws_instance.app must be replaced
+  ~ ami = "ami-0001537deac7c909b" -> "ami-086cdc5fb4423be9f" # forces replacement
+# aws_eip_association.app must be replaced
+Plan: 2 to add, 4 to change, 2 to destroy.
+```
+
+The claims live in a Docker volume on that instance's root disk. Applying
+that plan would have destroyed every claim in the system, during an
+assessment, as the result of a command whose entire purpose is to confirm
+nothing has changed.
+
+The fix is to pin the id in a variable and keep the data source for looking
+up what is current:
+
+```hcl
+locals {
+  ami_id = var.ami_id != "" ? var.ami_id : data.aws_ami.ubuntu.id
+}
+```
+
+After pinning, the same check reports `0 to add, 2 to change, 0 to destroy`.
+Moving to a newer image is now editing `ami_id`, reading the plan, and
+deciding — which is what replacing a server should involve.
+
+Two things worth drawing out of this:
+
+- **`most_recent = true` is a trap in any replacement-forcing position.** It
+  is safe for choosing an image on a first apply and unsafe for tracking one
+  afterwards. The same applies to any data source whose value moves on its
+  own.
+- **The drift check is what found it.** Running `terraform plan` on a stack
+  nobody has edited looks pointless, and it is the only reason this was
+  caught before an apply rather than after one. A plan that reports
+  destruction when you changed nothing is the signal.
+
+What is still missing, and is the honest gap here: the database lives on the
+instance, so the instance is not actually disposable. Pinning the AMI avoids
+the accident, but the real answer is that claims should not be on a server
+that infrastructure code is entitled to replace. Managed Postgres, or at
+minimum a separate EBS volume with `prevent_destroy`, is where this would go
+next.
+
 ## How it was verified
 
 ```bash

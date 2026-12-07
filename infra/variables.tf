@@ -121,3 +121,25 @@ variable "alert_email" {
     error_message = "alert_email must be a valid email address, or empty."
   }
 }
+
+variable "ami_id" {
+  description = <<-DESC
+    AMI for the app instance, pinned on purpose.
+
+    Left empty, the newest Ubuntu 24.04 image is looked up instead. That is
+    fine for a first apply and wrong for a running instance: Canonical
+    publishes new images regularly, so the looked-up id changes on its own and
+    `ami` forces replacement. An apply that nobody meant to be destructive
+    then destroys the instance and the volume holding the claims.
+
+    Moving to a newer image is changing this value, seeing the replacement in
+    the plan, and deciding to go ahead.
+  DESC
+  type        = string
+  default     = "ami-0001537deac7c909b"
+
+  validation {
+    condition     = var.ami_id == "" || can(regex("^ami-[0-9a-f]{8,17}$", var.ami_id))
+    error_message = "ami_id must be empty or a valid AMI id, such as ami-0001537deac7c909b."
+  }
+}
