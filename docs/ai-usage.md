@@ -353,3 +353,52 @@ Docker Desktop was already using Hyper-V and I did not want that disturbed.
 **Status: partially complete.** Hardware-accelerated guest with the specified
 resources, booting cleanly. SSH not achieved: WSL2 does not attach the guest
 tap device to the libvirt bridge, and that cannot be changed without root.
+
+---
+
+## Front-end rebuild (after Task 7)
+
+**What I asked for**
+I opened the deployed application and the interface was not good enough. It
+worked, but it looked like a first attempt: one block of inline CSS, no static
+assets, and no client-side behaviour at all. I said it needed JavaScript and a
+proper look, and left the visual direction open.
+
+**What it produced**
+- `app/static/css/app.css`, `app/static/js/app.js`
+- rewrites of all four templates
+- a summary query and two template filters in `app/app.py`
+- restyled Nginx landing and unavailable pages in the cloud-init template
+- 14 additional tests
+
+**What I changed or questioned**
+- I asked for JavaScript, and I wanted it to be real JavaScript rather than a
+  framework and a build step bolted onto a Python app. It kept the whole thing
+  to one plain file with no dependencies, which is the right size for this.
+- I pushed back on the idea that the interface was fine because it passed its
+  tests. Passing tests and being presentable are different things, and this is
+  the only part of the system an assessor actually looks at.
+- I was clear that nothing in the redesign was allowed to break working
+  without JavaScript. Filtering stayed a set of links and the status changes
+  stayed form posts.
+
+**What it got wrong, or corrected after testing**
+- Its first instinct was to preserve the exact CSS class name that three tests
+  were counting, so that the tests would keep passing. That is backwards: the
+  tests were asserting on styling, which is why a restyle broke them. It
+  changed them to count a `data-status` attribute instead, which is a hook that
+  exists for that purpose.
+- It had claimed the colour choices were accessible before checking them. When
+  it ran the palette through a contrast and colour-blindness check, the amber
+  used for *submitted* failed the contrast gate on a light background. Rather
+  than silently swapping the colour, it said so and kept it, because the chips
+  and the chart segments always carry the status name in text beside the
+  colour. I accepted that, but I wanted the failure stated rather than hidden.
+- Two shortened figures came out inconsistent in the same column, `49.4K`
+  beside `64.21K`. It only noticed by reading the rendered page.
+- It could not take a screenshot: the sandbox refused to run a headless
+  browser. So the layout has been verified by reading the served HTML and by
+  me opening it, not by the assistant looking at it. I checked the rendering
+  myself.
+
+**Status: done.** 55 tests passing, three consecutive runs.

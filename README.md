@@ -248,6 +248,7 @@ See [`docs/task-06-pipeline.md`](docs/task-06-pipeline.md).
 - [`docs/task-05-iac.md`](docs/task-05-iac.md) — infrastructure as code
 - [`docs/task-06-pipeline.md`](docs/task-06-pipeline.md) — CI/CD pipeline
 - [`docs/task-07-sre.md`](docs/task-07-sre.md) — monitoring and alerting
+- [`docs/front-end.md`](docs/front-end.md) — interface, colour choices, progressive enhancement
 - [`docs/runbook.md`](docs/runbook.md) — incident response
 - [`docs/ai-usage.md`](docs/ai-usage.md) — what AI was used for, per task
 
