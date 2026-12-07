@@ -37,7 +37,17 @@ spec.
 - I required `.gitignore` to be the first commit, before any code.
 
 **What it got wrong, or corrected after testing**
-_(to fill in)_
+- It put `infra/.terraform.lock.hcl` in `.gitignore` alongside `.terraform/`
+  and `*.tfstate`. That is wrong, and wrong in a way that is easy to miss: the
+  cache and the state are local artefacts, but the lock file pins provider
+  versions so that CI resolves exactly what I tested against. Ignoring it
+  means CI can silently use a different provider version, and the symptom is
+  an unexplained difference in a plan. Corrected in `d73cc35`.
+- Line endings were not considered until I raised them. Git on Windows checks
+  files out with CRLF, which would have left a trailing carriage return on
+  every line of the shell scripts and the cloud-init commands that run on
+  Linux — a failure that appears only on the server. `.gitattributes` now
+  pins LF for every file that is executed or parsed there.
 
 ---
 
