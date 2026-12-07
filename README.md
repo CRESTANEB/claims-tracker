@@ -65,6 +65,7 @@ design, not an oversight — the tunnel command is in
 | Deployment | GitHub Actions → OIDC → S3 → SSM Run Command. No AWS keys, no open SSH to GitHub |
 | Monitoring | Prometheus, Alertmanager, Grafana, node-exporter, plus CloudWatch alarms outside the instance |
 | Open ports | 80 from anywhere, 22 from one address. Nothing else |
+| Time spent | About 15 hours across two sessions, 4 and 7 December |
 
 ---
 
