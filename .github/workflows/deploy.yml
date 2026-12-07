@@ -116,7 +116,7 @@ jobs:
               'set -eu',
               'aws s3 cp s3://${{ vars.ARTIFACT_BUCKET }}/artifacts/deploy.sh /tmp/deploy.sh --quiet',
               'chmod +x /tmp/deploy.sh',
-              '/tmp/deploy.sh ${{ vars.ARTIFACT_BUCKET }} ${{ github.sha }}'
+              'DEMO_CLERK_PASSWORD=${{ secrets.DEMO_CLERK_PASSWORD }} DEMO_MANAGER_PASSWORD=${{ secrets.DEMO_MANAGER_PASSWORD }} /tmp/deploy.sh ${{ vars.ARTIFACT_BUCKET }} ${{ github.sha }}'
             ]" \
             --timeout-seconds 600 \
             --query Command.CommandId --output text)

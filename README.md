@@ -9,10 +9,80 @@ seed data are invented. No real patient, member or facility information is used.
 
 ## What it does
 
+- Sign in as one of two roles, a clerk or a manager
 - List claims, newest first, with an optional status filter
 - Add a claim through a form, with validation
 - Move a claim along the allowed status path
 - Report its own health and metrics for monitoring
+
+## Signing in
+
+The application requires a sign-in. There are two roles:
+
+| Role | May record a claim | May approve, reject or mark paid |
+| --- | --- | --- |
+| `clerk` | yes | no |
+| `manager` | yes | yes |
+
+A clerk is offered no status buttons at all, and the server returns 403 if one
+is submitted anyway. Hiding the button is tidiness; the check on the route is
+the control.
+
+Every claim records who created it and who last moved it, shown under the
+created date.
+
+### Getting in
+
+Account passwords are **not in this repository**. They are written to
+`/opt/claims-tracker/.env` on the instance, which is root-owned and mode 600.
+
+- **Locally:** `.env` is generated the first time you run the stack. Read the
+  values back with `grep -E '^(CLERK|MANAGER)_PASSWORD=' .env`.
+- **On the deployed instance:** if the GitHub secrets `DEMO_CLERK_PASSWORD`
+  and `DEMO_MANAGER_PASSWORD` are set, the deploy uses them. If they are not,
+  a random password is generated and has to be read off the box:
+
+  ```bash
+  sudo grep -E '^(CLERK|MANAGER)_PASSWORD=' /opt/claims-tracker/.env
+  ```
+
+<!-- REVIEWERS: if this demonstration is being handed to someone who has no
+     other way in, put the two usernames and their passwords here. They are
+     demonstration accounts on an instance holding only synthetic data. -->
+
+### Known limitations, stated deliberately
+
+- **The site is served over plain HTTP.** There is no certificate, so a
+  password typed into the sign-in page travels unencrypted. The session cookie
+  is therefore not marked `Secure`, because a `Secure` cookie is never sent
+  back over HTTP and nobody could sign in at all. `SESSION_COOKIE_SECURE`
+  exists as a setting and should be switched on the moment TLS is added. This
+  is acceptable for a graded demonstration holding synthetic data and would
+  not be acceptable for anything else.
+- **Publishing demonstration credentials** is a trade made so the application
+  can actually be opened and assessed. The session signing key and the
+  database password are generated on the instance and are not published.
+- There is no password change, no password reset and no user management
+  screen. Accounts are created once from the environment and are never
+  overwritten by a restart.
+
+### What protects a session
+
+- Passwords stored as Werkzeug scrypt hashes, never in plain text.
+- Five failed attempts lock an account for fifteen minutes. The counter lives
+  in the database rather than in process memory, because Gunicorn runs several
+  workers and a per-worker counter would multiply the allowed attempts.
+- The same message for an unknown username and a wrong password, so the page
+  cannot be used to discover which accounts exist, and a matching hash
+  computation on the unknown-username path so the response time does not give
+  it away either.
+- A CSRF token tied to the session on every state-changing request, checked
+  centrally so a new route is covered by default.
+- `HttpOnly` and `SameSite=Lax` on the session cookie, an eight-hour idle
+  timeout, and a fresh token issued on each sign-in.
+- `next=` after sign-in is restricted to paths on this site, so the login page
+  cannot be used to bounce someone to another domain.
+
 
 ## Status flow
 
@@ -40,10 +110,13 @@ submitted ──> approved ──> paid
 
 | Method | Path | What it does |
 | --- | --- | --- |
-| GET | `/` | List claims, newest first. `?status=` filters by status. |
-| GET | `/claims/new` | Add-claim form. |
-| POST | `/claims` | Save a claim. Rejects empty fields and a non-positive amount with 400. |
-| POST | `/claims/<id>/status` | Move a claim to a new status. 400 if the move is not allowed, 404 if the claim does not exist. |
+| GET | `/login` | Sign-in form. The only page reachable without an account. |
+| POST | `/login` | Sign in. 401 on a bad password or a locked account. |
+| POST | `/logout` | Sign out. A POST, so it cannot be triggered by a link or an image. |
+| GET | `/` | List claims, newest first. `?status=` filters by status. Requires sign-in. |
+| GET | `/claims/new` | Add-claim form. Requires sign-in. |
+| POST | `/claims` | Save a claim. Rejects empty fields and a non-positive amount with 400. Any role. |
+| POST | `/claims/<id>/status` | Move a claim to a new status. **Manager only**, 403 otherwise. 400 if the move is not allowed, 404 if the claim does not exist. |
 | GET | `/health` | `SELECT 1` against the database. 200 `{"status":"ok"}` or 503 `{"status":"db_down"}`. |
 | GET | `/metrics` | Prometheus metrics. |
 
@@ -69,6 +142,12 @@ Every setting comes from the environment. See [`.env.example`](.env.example).
 | `DB_NAME` | yes | Database name |
 | `DB_USER` | yes | Database user |
 | `DB_PASSWORD` | yes | Database password |
+| `SECRET_KEY` | yes | Signs the session cookie. No fallback: the app refuses to start without it. |
+| `CLERK_USERNAME` | no (default `clerk`) | Username for the clerk account |
+| `CLERK_PASSWORD` | no | Password for the clerk account. Without it that account is not created. |
+| `MANAGER_USERNAME` | no (default `manager`) | Username for the manager account |
+| `MANAGER_PASSWORD` | no | Password for the manager account. Without it that account is not created. |
+| `SESSION_COOKIE_SECURE` | no (default `false`) | Set to `true` only when served over HTTPS |
 | `APP_PORT` | no (default `8000`) | Port the app listens on |
 
 ## Database
@@ -229,9 +308,20 @@ DB_HOST=localhost DB_PORT=5432 DB_NAME=claims DB_USER=claims_app \
   DB_PASSWORD=... pytest tests -q
 ```
 
-41 tests covering the status rules, every validation rejection, the status
-filter, and the metrics endpoint. Each test starts from the same nine seed
-rows, so the suite can be run repeatedly.
+82 tests: the status rules, every validation rejection, the status filter, the
+summary figures, the static assets, and in `tests/test_auth.py` the sign-in
+flow, the role boundary, account lockout and CSRF.
+
+Each test starts from the same nine seed rows and with both accounts unlocked,
+so the suite can be run repeatedly and in any order.
+
+**The suite uses its own database.** `conftest.py` appends `_test` to whatever
+`DB_NAME` it is given and creates that database if it is missing. It used to
+truncate the configured database directly, which locally is the same one the
+development app serves — so running the tests deleted any claim entered by
+hand, and the claim looked as though it had never saved. The suffix is applied
+in code rather than left to whoever runs the command, so the tests cannot
+reach live data even when run with a production `.env` sourced into the shell.
 
 ## Deployment
 

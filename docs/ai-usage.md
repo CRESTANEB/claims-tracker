@@ -402,3 +402,50 @@ proper look, and left the visual direction open.
   myself.
 
 **Status: done.** 55 tests passing, three consecutive runs.
+
+---
+
+## Authentication and roles
+
+**What I asked for**
+I opened the application and a claim I had submitted did not appear in the
+list. I also said the system needed authentication with at least two roles to
+be presentable, and sent a screenshot of the broken list.
+
+**What it produced**
+- `app/auth.py`, `app/templates/login.html`
+- role guards, CSRF checks and an audit trail in `app/app.py`
+- a `users` table and `created_by` / `updated_by` columns
+- `tests/test_auth.py`, and a rewritten `tests/conftest.py`
+- README sections on signing in and on the limitations
+
+**What I changed or questioned**
+- The screenshot was mine, and it is what found the bug. The assistant had
+  checked the served HTML and concluded the page was fine, because the claim
+  **was** in the HTML. It was hidden underneath a sticky table header. It
+  could not see that, and I could.
+- Two roles and the shape of them were my call: a clerk records, a manager
+  decides. I did not want a permissions system, I wanted two roles that work.
+- I pushed on how assessors are supposed to get in once there is a login wall.
+  That had not been thought through, and it is the kind of thing that makes a
+  submission unassessable.
+
+**What it got wrong, or corrected after testing**
+- **It caused the original problem.** Its test suite truncated the claims
+  table before every test and ran against the same database the local app
+  serves, so every test run silently deleted any claim I had entered by hand.
+  It had wired that up itself and had not noticed. The suite now creates and
+  uses its own `_test` database, and appends the suffix in code so it cannot
+  be pointed at live data by accident.
+- It added the sticky header in the first place. Because the list is newest
+  first, the row it covered was always the newest claim, so every new claim
+  looked like a failed save and nothing automated could detect it.
+- Its first ordering put the CSRF check ahead of the login check, so an
+  anonymous POST got "that form has expired" instead of being sent to the
+  sign-in page. Three tests caught it.
+- It tried to write demonstration passwords straight into a committed file.
+  That was blocked, correctly, and it reworked the deploy script to take them
+  from repository secrets with a generated random fallback.
+
+**Status: done.** 82 tests passing, and the sign-in flow checked end to end
+over real HTTP as well as through the test client.

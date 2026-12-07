@@ -143,22 +143,35 @@
         <td class="muted" data-sort-key="created"
             data-sort-value="{{ claim.created_at.timestamp() }}">
           {{ claim.created_at.strftime('%d %b %Y, %H:%M') }}
+          <!-- The audit trail. Seed rows predate accounts, so these are
+               blank for them rather than being attributed to anyone. -->
+          {% if claim.created_by %}
+            <span class="byline">by {{ claim.created_by }}</span>
+          {% endif %}
+          {% if claim.updated_by %}
+            <span class="byline">{{ claim.status }} by {{ claim.updated_by }}</span>
+          {% endif %}
         </td>
         <td>
           <div class="moves">
-          {% for next_status in moves[claim.status] | sort %}
-            <!-- A real form post. data-move only tells app.js to stop a
-                 second click while the first is still in flight. -->
-            <form method="post" data-move
-                  action="{{ url_for('change_status', claim_id=claim.id) }}">
-              <input type="hidden" name="status" value="{{ next_status }}">
-              <button class="btn btn-sm move-{{ next_status }}" type="submit">
-                {{ next_status | capitalize }}
-              </button>
-            </form>
+          {% if not can_decide %}
+            <span class="muted" title="Only a manager can move a claim">&mdash;</span>
           {% else %}
-            <span class="muted">&mdash;</span>
-          {% endfor %}
+            {% for next_status in moves[claim.status] | sort %}
+              <!-- A real form post. data-move only tells app.js to stop a
+                   second click while the first is still in flight. -->
+              <form method="post" data-move
+                    action="{{ url_for('change_status', claim_id=claim.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="status" value="{{ next_status }}">
+                <button class="btn btn-sm move-{{ next_status }}" type="submit">
+                  {{ next_status | capitalize }}
+                </button>
+              </form>
+            {% else %}
+              <span class="muted">&mdash;</span>
+            {% endfor %}
+          {% endif %}
           </div>
         </td>
       </tr>

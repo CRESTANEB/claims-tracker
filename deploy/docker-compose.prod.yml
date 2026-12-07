@@ -25,6 +25,14 @@ services:
       DB_NAME: ${DB_NAME}
       DB_USER: ${DB_USER}
       DB_PASSWORD: ${DB_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      CLERK_USERNAME: ${CLERK_USERNAME:-clerk}
+      CLERK_PASSWORD: ${CLERK_PASSWORD:?set CLERK_PASSWORD in .env}
+      MANAGER_USERNAME: ${MANAGER_USERNAME:-manager}
+      MANAGER_PASSWORD: ${MANAGER_PASSWORD:?set MANAGER_PASSWORD in .env}
+      # This instance serves plain HTTP, so a Secure cookie would never come
+      # back and nobody could sign in. Flip this the moment TLS is added.
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
     ports:
       # Loopback only. Nginx on the host is the only thing that reaches this,
       # and the security group has no rule for 8000 either way.

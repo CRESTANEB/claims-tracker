@@ -577,10 +577,15 @@ table {
   font-size: 0.875rem;
 }
 
+/* Deliberately NOT position: sticky.
+ *
+ * A sticky header here sat on top of the first row and hid it. Because the
+ * list is ordered newest first, the row it hid was always the most recently
+ * created claim, so every new claim looked as though it had not saved.
+ *
+ * A header that follows you down a ten-row table is worth very little. A
+ * header that can hide a record is worth a lot less than nothing. */
 thead th {
-  position: sticky;
-  top: 56px; /* clears the sticky topbar */
-  z-index: 1;
   background: var(--surface-card);
   padding: 0.6rem 0.85rem;
   border-bottom: 1px solid var(--grid);
@@ -878,6 +883,87 @@ th[aria-sort] .arrow {
   flex: none;
   color: var(--st-rejected);
   font-weight: 700;
+}
+
+/* --------------------------------------------------- identity and sign-in */
+
+/* The logout form is a form only so that signing out is a POST. It should
+ * lay out as if the button were a direct child of the nav. */
+.topbar nav form {
+  display: contents;
+}
+
+.whoami {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding-right: 0.35rem;
+  font-size: 0.82rem;
+}
+
+.whoami .who {
+  color: var(--ink);
+  font-weight: 550;
+}
+
+/* The role is always spelled out rather than implied by a colour, so there is
+ * never any doubt about what the signed-in account can do. */
+.role {
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 0.7rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.role-manager {
+  background: color-mix(in srgb, var(--st-approved) 13%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--st-approved) 38%, transparent);
+  color: var(--ink);
+}
+
+.role-clerk {
+  background: var(--surface-sunk);
+  border-color: var(--hairline);
+  color: var(--ink-muted);
+}
+
+@media (max-width: 40rem) {
+  /* The username is the first thing to go on a narrow screen; the role badge
+     is the part that actually matters. */
+  .whoami .who {
+    display: none;
+  }
+}
+
+.signin {
+  max-width: 24rem;
+  margin: 3rem auto 0;
+}
+
+.signin h1 {
+  font-size: 1.25rem;
+}
+
+.signin .form-card {
+  max-width: none;
+}
+
+.signin-note {
+  margin: 1rem 0 0;
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+/* Who recorded a claim and who last moved it. Quiet by default: it matters
+ * when someone goes looking, not on every glance down the column. */
+.byline {
+  display: block;
+  color: var(--ink-faint);
+  font-size: 0.74rem;
 }
 
 /* Anyone who has asked their system to reduce motion gets no transitions. */

@@ -40,6 +40,40 @@ if ! grep -q '^GRAFANA_PASSWORD=' .env; then
   chmod 600 .env
 fi
 
+# The session signing key is a real secret: generated here, written only to a
+# root-owned 0600 file, never passed through the pipeline, never printed and
+# never committed.
+if ! grep -q '^SECRET_KEY=' .env; then
+  log "generating SECRET_KEY"
+  printf 'SECRET_KEY=%s\n' "$(openssl rand -hex 24)" >> .env
+  chmod 600 .env
+fi
+
+# The two application account passwords.
+#
+# If DEMO_CLERK_PASSWORD / DEMO_MANAGER_PASSWORD arrive in the environment,
+# they are used. The pipeline sets them from GitHub repository variables, so
+# the values live in the repository settings and not in this file.
+#
+# With nothing supplied, a random password is generated and nobody can sign
+# in until it is read off the instance:
+#   sudo grep -E '^(CLERK|MANAGER)_PASSWORD=' /opt/claims-tracker/.env
+# That is the safe default. A demonstration that reviewers must open needs
+# known credentials instead, which is what the variables are for.
+for ROLE in CLERK MANAGER; do
+  if ! grep -q "^${ROLE}_PASSWORD=" .env; then
+    SUPPLIED="$(eval "printf '%s' \"\${DEMO_${ROLE}_PASSWORD:-}\"")"
+    if [ -n "$SUPPLIED" ]; then
+      log "setting ${ROLE}_PASSWORD from the supplied value"
+      printf '%s_PASSWORD=%s\n' "$ROLE" "$SUPPLIED" >> .env
+    else
+      log "generating ${ROLE}_PASSWORD"
+      printf '%s_PASSWORD=%s\n' "$ROLE" "$(openssl rand -hex 24)" >> .env
+    fi
+    chmod 600 .env
+  fi
+done
+
 PREVIOUS_IMAGE="$(grep '^APP_IMAGE=' .env | cut -d= -f2- || true)"
 log "current image: ${PREVIOUS_IMAGE:-none}"
 log "new image:     ${IMAGE}"

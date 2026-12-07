@@ -20,6 +20,8 @@
   {% endif %}
 
   <form method="post" action="{{ url_for('create_claim') }}" data-claim-form novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
     <div class="field">
       <label for="facility">Facility</label>
       <input id="facility" name="facility" maxlength="120" required

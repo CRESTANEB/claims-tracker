@@ -125,6 +125,68 @@ last one earns its place: if `app/static/` were ever left out of the image, the
 page would still return 200 and still pass the health check, and would simply
 render unstyled. Nothing else in the system would notice.
 
+## A bug worth recording: the sticky header that hid claims
+
+The table header was `position: sticky; top: 56px`, to keep the column names
+visible while scrolling. It was reported as **"I submitted a claim and it
+doesn't appear"**.
+
+The claim had saved. It was in the database, it was in the rendered HTML, and
+the summary above the table counted it. The sticky header was sitting on top
+of the first row and hiding it.
+
+What makes this worse than an ordinary layout slip:
+
+- The list is ordered newest first, so the row the header covered was always
+  the **most recently created claim**. Every new claim was invisible, and only
+  the new one.
+- Nothing could detect it. The row was present in the response, so every test
+  passed, the health check passed and the metrics were correct. The only
+  symptom was visual, and the only thing it looked like was a failed save —
+  which is the one conclusion a user would reasonably draw and act on, by
+  entering the claim again.
+- The summary card quietly contradicted the table: it read *10 claims* while
+  the table showed nine. That contradiction is what identified it.
+
+The fix was to delete the sticky positioning rather than adjust the offset. A
+header that follows you down a ten-row table is worth very little; a header
+that can hide a record is worth considerably less than nothing. The top bar is
+still sticky, which is safe because it is outside the table's flow and
+scrolling always reveals what passes under it.
+
+The general lesson, written down because it generalises past this bug: *the
+data was right at every layer a test could reach, and wrong at the only layer
+a person could see.* A rendering check would have caught this in seconds. The
+absence of one is the gap below.
+
+## Access control
+
+Sign-in is session-cookie based, with the logic in `app/auth.py` so the route
+handlers stay about claims. Two roles: a `clerk` records claims, a `manager`
+also decides them.
+
+Three choices worth stating:
+
+**The lockout counter is in the database, not in memory.** Gunicorn runs two
+workers. An in-process counter would give an attacker five attempts *per
+worker*, and more as the deployment scales.
+
+**CSRF is checked centrally in a `before_request`, not per view.** A new POST
+route is then protected by default instead of only when somebody remembers to
+add a decorator. Anonymous requests skip the check and fall through to the
+login guard, so an expired session redirects to the sign-in page instead of
+showing a confusing "that form has expired".
+
+**Hiding a button is never the control.** A clerk is shown no status buttons,
+and the route still returns 403 if one is posted anyway. There is a test for
+each half, because the UI half is the one that silently stops being true.
+
+The session cookie is **not** marked `Secure`, because the instance serves
+plain HTTP and a `Secure` cookie would never be sent back — nobody could sign
+in. `SESSION_COOKIE_SECURE` exists as a setting and should go on with TLS.
+This, and the published demonstration credentials, are set out in the README
+as deliberate trades rather than left to be discovered.
+
 ## Known gap
 
 The layout has not been viewed in a browser by the assistant that wrote it —

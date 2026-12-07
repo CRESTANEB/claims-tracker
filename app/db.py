@@ -43,4 +43,10 @@ def init_db():
             cur.execute("SELECT count(*) FROM claims")
             if cur.fetchone()[0] == 0:
                 cur.execute(SQL_DIR.joinpath("seed.sql").read_text())
+
+            # Inside the same lock, so two workers cannot both insert the
+            # same username and trip the unique constraint.
+            import auth
+
+            auth.seed_users(cur)
         conn.commit()

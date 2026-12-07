@@ -34,9 +34,24 @@
         <span data-theme-icon="light" aria-hidden="true" hidden>&#9789;</span>
         <span data-theme-icon="dark" aria-hidden="true" hidden>&#9728;</span>
       </button>
-      <a class="btn btn-primary btn-sm" href="{{ url_for('new_claim_form') }}">
-        <span aria-hidden="true">+</span> New claim
-      </a>
+
+      {% if user %}
+        <span class="whoami" title="Signed in as {{ user.username }}">
+          <span class="who">{{ user.username }}</span>
+          <span class="role role-{{ user.role }}">{{ user.role }}</span>
+        </span>
+
+        <a class="btn btn-primary btn-sm" href="{{ url_for('new_claim_form') }}">
+          <span aria-hidden="true">+</span> New claim
+        </a>
+
+        <!-- A POST, not a link: a GET logout can be triggered by any image
+             tag pointing at it, which logs people out at random. -->
+        <form method="post" action="{{ url_for('logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button class="btn btn-ghost btn-sm" type="submit">Sign out</button>
+        </form>
+      {% endif %}
     </nav>
   </header>
 
