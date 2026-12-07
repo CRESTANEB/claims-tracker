@@ -7,7 +7,16 @@ rule_files:
 
 alerting:
   alertmanagers:
-    - static_configs:
+    # path_prefix must match Alertmanager's --web.route-prefix.
+    #
+    # Alertmanager is served under /alertmanager/ so that Nginx can publish it
+    # with basic auth, and that prefix applies to its API as well as its UI.
+    # Without this line Prometheus posts alerts to /api/v2/alerts, gets a 404,
+    # and no notification is ever sent. Nothing reports an error: Prometheus
+    # still lists the Alertmanager as active, because that is configuration
+    # rather than a health check.
+    - path_prefix: /alertmanager/
+      static_configs:
         - targets: ["alertmanager:9093"]
 
 scrape_configs:
@@ -25,10 +34,18 @@ scrape_configs:
 
   # Prometheus watching itself, so a scrape failure of everything else is
   # still visible somewhere.
+  #
+  # metrics_path has to include the route prefix. Serving Prometheus under
+  # /prometheus/ moves its own /metrics there too, and the default path then
+  # returns 404 — so Prometheus silently stops monitoring itself, which is
+  # the one target that is supposed to survive everything else failing.
   - job_name: prometheus
+    metrics_path: /prometheus/metrics
     static_configs:
       - targets: ["localhost:9090"]
 
+  # Same again for Alertmanager.
   - job_name: alertmanager
+    metrics_path: /alertmanager/metrics
     static_configs:
       - targets: ["alertmanager:9093"]

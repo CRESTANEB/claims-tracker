@@ -180,6 +180,33 @@ sed -i "s|^APP_IMAGE=.*|APP_IMAGE=${IMAGE}|" .env
 log "starting containers"
 docker compose up -d --remove-orphans
 
+# --- make the monitoring config actually take effect ----------------------
+# The Prometheus and Alertmanager configuration files are bind-mounted, so
+# syncing them from S3 changes the file on disk and nothing else: the running
+# process keeps the configuration it parsed at start-up. Before this, an
+# edited alert rule reached the instance and was never loaded, and the deploy
+# still reported success.
+#
+# Reloading rather than restarting avoids a gap in scraping. Both endpoints
+# carry the route prefix the services are served under.
+reload_config() {
+  name="$1" port="$2" prefix="$3"
+  for _ in $(seq 1 10); do
+    if curl -fsS -X POST --max-time 5 "http://127.0.0.1:${port}${prefix}-/reload" >/dev/null 2>&1; then
+      log "${name} configuration reloaded"
+      return 0
+    fi
+    sleep 3
+  done
+  # Not fatal: the application is healthy and serving. Say so loudly, because
+  # it means the alert rules on the box may not be the ones in this commit.
+  log "WARNING: could not reload ${name}; its configuration may be stale"
+  return 1
+}
+
+reload_config prometheus   9090 /prometheus/   || true
+reload_config alertmanager 9093 /alertmanager/ || true
+
 # --- prove it works, or go back ------------------------------------------
 log "waiting for health"
 healthy=0
