@@ -45,12 +45,17 @@ deliberately traded away.
 | The application | http://13.63.25.252/app/ | Sign in with the accounts above |
 | Health check | http://13.63.25.252/health | Open — returns `{"status":"ok"}` |
 | Pipeline runs | [Actions](../../actions) | GitHub |
-| Grafana | http://13.63.25.252/grafana/ | Its own login — `admin`, password on the instance |
+| Grafana | http://13.63.25.252/grafana/ | Its own login, below |
 | Prometheus | http://13.63.25.252/prometheus/ | Basic auth, below |
 | Alertmanager | http://13.63.25.252/alertmanager/ | Basic auth, below |
 | Application metrics | `/metrics` on the app container | Not proxied by Nginx, deliberately |
 
-**Monitoring login** — `viewer` / `cc200e65b97a6239`
+**Monitoring credentials**
+
+| For | Username | Password |
+| --- | --- | --- |
+| Prometheus and Alertmanager | `viewer` | `cc200e65b97a6239` |
+| Grafana | `admin` | `33006be812f0993c2da6a019830d06f58c229b201de584fa` |
 
 No extra port is open for any of this. Everything is served through Nginx on
 port 80, and the security group still allows only 80 and 22.
@@ -476,7 +481,8 @@ ports. They are published through Nginx on port 80 instead, which is what
 allows them to be protected: Grafana by its own login, Prometheus and
 Alertmanager by basic auth, since neither has any authentication of its own.
 
-- Grafana — http://13.63.25.252/grafana/ (`admin`; password on the instance)
+- Grafana — http://13.63.25.252/grafana/ (`admin`; password in
+  [Start here](#start-here))
 - Prometheus — http://13.63.25.252/prometheus/ (`viewer` / `cc200e65b97a6239`)
 - Alertmanager — http://13.63.25.252/alertmanager/ (same credentials)
 
