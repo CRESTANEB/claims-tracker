@@ -48,24 +48,50 @@ Account passwords are **not in this repository**. They are written to
 
 ### Demonstration accounts
 
-Published deliberately, so that anyone assessing this can open it:
-
 | Role | Username | Password |
 | --- | --- | --- |
 | Manager | `manager` | _(fill in before submitting)_ |
 | Clerk | `clerk` | _(fill in before submitting)_ |
 
 These are demonstration accounts on an instance holding nothing but synthetic
-data. They are **not** written into the deploy script or anywhere else in this
-repository. The pipeline passes them in from the GitHub secrets
-`DEMO_CLERK_PASSWORD` and `DEMO_MANAGER_PASSWORD`; with those unset, the
-deploy generates random passwords instead and nobody can sign in without
-reading them off the instance. The session signing key and the database
-password are always generated on the instance and are never published.
+data, and the passwords above are published deliberately so that anyone
+assessing this can open it.
 
-The configured password wins over whatever is stored, so changing one of these
-is a matter of updating the secret and redeploying, not of connecting to the
-database.
+**No password is in this repository or in the pipeline.** The deploy generates
+both on the instance on first run and writes them to `/opt/claims-tracker/.env`,
+which is root-owned and mode 600. They are read off the box once and pasted
+into the table above by hand. The session signing key and the database
+password are generated the same way and are never published at all.
+
+To read them, without opening port 22 and without connecting to the instance:
+
+```bash
+CID=$(aws ssm send-command \
+  --instance-ids "$INSTANCE_ID" \
+  --document-name AWS-RunShellScript \
+  --parameters commands='["grep -E \"^(CLERK|MANAGER)_(USERNAME|PASSWORD)=\" /opt/claims-tracker/.env"]' \
+  --query Command.CommandId --output text --profile crestaneb --region eu-north-1)
+
+aws ssm get-command-invocation --command-id "$CID" --instance-id "$INSTANCE_ID" \
+  --query StandardOutputContent --output text --profile crestaneb --region eu-north-1
+```
+
+Note that this leaves the passwords in the SSM command history, where they are
+readable in the console for 30 days. That is acceptable for demonstration
+accounts and would not be for anything else.
+
+### Changing one
+
+Set `DEMO_CLERK_PASSWORD` or `DEMO_MANAGER_PASSWORD` as a GitHub Actions
+secret and redeploy. Nothing supplied means the generated password is kept.
+
+The configured password always wins over whatever is stored, so a password is
+changed by redeploying rather than by connecting to the database. The cost of
+that is set out in [`docs/front-end.md`](docs/front-end.md): a restart puts
+back whatever the configuration says, so configuration is the only place a
+password can be changed. That is the right trade for two bootstrap accounts
+and the wrong one for real users, who would need accounts managed in the
+application rather than supplied to it.
 
 ### Known limitations, stated deliberately
 

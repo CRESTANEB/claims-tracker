@@ -15,6 +15,33 @@ cd "$APP_DIR"
 
 log() { echo "[deploy $(date -u +%H:%M:%S)] $*"; }
 
+# Generate a secret of <bytes> random bytes, as hex.
+#
+# `set -e` does NOT abort on a failed command substitution used as an
+# argument, so a plain "$(openssl rand -hex 24)" with openssl missing writes
+# an EMPTY password and carries on. The failure then surfaces much later as a
+# container that will not start, or worse, an account with a blank password.
+# This checks the result and stops here instead.
+gen_secret() {
+  local bytes="$1" value=""
+
+  if command -v openssl >/dev/null 2>&1; then
+    value="$(openssl rand -hex "$bytes" 2>/dev/null || true)"
+  fi
+
+  # Every Linux has /dev/urandom, so this needs no package at all.
+  if [ -z "$value" ] && [ -r /dev/urandom ]; then
+    value="$(od -An -tx1 -N "$bytes" /dev/urandom 2>/dev/null | tr -d ' \n' || true)"
+  fi
+
+  if [ -z "$value" ]; then
+    log "FATAL: could not generate a secret (no openssl, no readable /dev/urandom)"
+    exit 1
+  fi
+
+  printf '%s' "$value"
+}
+
 # --- first run only: create the database password ------------------------
 # Generated on the instance and never leaves it. Not in git, not in Terraform
 # state, not in GitHub. Secrets Manager and SSM Parameter Store would be the
@@ -26,7 +53,7 @@ if [ ! -f .env ]; then
   cat > .env <<EOF
 DB_NAME=claims
 DB_USER=claims_app
-DB_PASSWORD=$(openssl rand -hex 24)
+DB_PASSWORD=$(gen_secret 24)
 APP_IMAGE=${IMAGE}
 EOF
   chmod 600 .env
@@ -36,7 +63,7 @@ fi
 # existed gets the password on its next deploy rather than failing to start.
 if ! grep -q '^GRAFANA_PASSWORD=' .env; then
   log "generating Grafana admin password"
-  printf 'GRAFANA_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> .env
+  printf 'GRAFANA_PASSWORD=%s\n' "$(gen_secret 24)" >> .env
   chmod 600 .env
 fi
 
@@ -45,7 +72,7 @@ fi
 # never committed.
 if ! grep -q '^SECRET_KEY=' .env; then
   log "generating SECRET_KEY"
-  printf 'SECRET_KEY=%s\n' "$(openssl rand -hex 24)" >> .env
+  printf 'SECRET_KEY=%s\n' "$(gen_secret 24)" >> .env
   chmod 600 .env
 fi
 
@@ -67,8 +94,12 @@ for ROLE in CLERK MANAGER; do
       log "setting ${ROLE}_PASSWORD from the supplied value"
       printf '%s_PASSWORD=%s\n' "$ROLE" "$SUPPLIED" >> .env
     else
+      # 16 hex characters, not 48. These get read off the instance and copied
+      # by hand, so length has a real cost here. 64 bits of entropy behind a
+      # five-attempt lockout is not the weak point in this system; the fact
+      # that the site is plain HTTP is.
       log "generating ${ROLE}_PASSWORD"
-      printf '%s_PASSWORD=%s\n' "$ROLE" "$(openssl rand -hex 24)" >> .env
+      printf '%s_PASSWORD=%s\n' "$ROLE" "$(gen_secret 8)" >> .env
     fi
     chmod 600 .env
   fi
