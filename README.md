@@ -25,6 +25,11 @@ deliberately traded away.
 
 ### Where each task is
 
+**Approach and challenges for every task, in one place:**
+[`docs/approach-and-challenges.md`](docs/approach-and-challenges.md) — what was
+built, what was deliberately left out, one decision per task with the
+alternative that was rejected, and what went wrong with its cause.
+
 | Task | Deliverable | Where to look |
 | --- | --- | --- |
 | 1 — Version control | This repository | The commit history; `.gitignore` is the first commit |
@@ -44,7 +49,7 @@ deliberately traded away.
 | Landing page | http://13.63.25.252/ | Open |
 | The application | http://13.63.25.252/app/ | Sign in with the accounts above |
 | Health check | http://13.63.25.252/health | Open — returns `{"status":"ok"}` |
-| Pipeline runs | [Actions](../../actions) | GitHub |
+| Pipeline runs | [Actions](https://github.com/CRESTANEB/claims-tracker/actions) | GitHub |
 | Grafana | http://13.63.25.252/grafana/ | Its own login, below |
 | Prometheus | http://13.63.25.252/prometheus/ | Basic auth, below |
 | Alertmanager | http://13.63.25.252/alertmanager/ | Basic auth, below |
