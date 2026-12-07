@@ -459,8 +459,21 @@ with it. CloudWatch runs outside and still fires when the instance is
 unreachable. Monitoring that shares a failure domain with the thing it
 monitors is not monitoring.
 
-Nothing in the stack is exposed. No security group rule, no Nginx proxy —
-reaching Prometheus, Grafana or Alertmanager means an SSH tunnel.
+Each service is bound to `127.0.0.1` and the security group has no rule for
+any of their ports. They were originally reachable only over an SSH tunnel,
+which is the right default and no use at all to someone assessing the system
+who has no key. They are now published through Nginx on port 80, with the
+protection each one lacks: Grafana has its own login, so it is served as it
+is; Prometheus and Alertmanager have no authentication whatsoever and sit
+behind basic auth.
+
+Alertmanager is the one that matters most there, and it is the one most people
+would open without thinking: silencing an alert is a *write*. An
+unauthenticated Alertmanager on the internet lets a stranger switch the
+monitoring off. Prometheus also runs with `--web.enable-lifecycle`, so it
+serves `/-/quit`; the whole `/-/` tree is refused at the proxy regardless of
+credentials, because basic auth over plain HTTP is one leaked password away
+from someone shutting the monitoring down.
 
 ### The decision: `absent()` rather than `up == 0`
 
@@ -478,6 +491,67 @@ An alert that looks correct and can never fire is worse than no alert, because
 it produces confidence instead of a gap you know about. I only found this by
 asking what each alert would do in the specific failure it was named for,
 rather than whether the expression was valid.
+
+### What went wrong: the configuration never reached the process
+
+This is the one I would lead with, because every layer above it reported
+success and none of them was lying — they were each telling the truth about
+something that did not matter.
+
+Publishing the monitoring meant serving Prometheus and Alertmanager under URL
+prefixes, which needs a configuration change. I made it, deployed, and the
+change had no effect. The deploy was green. The file on the instance was
+correct. The reload endpoint returned 200.
+
+The container was reading a different file:
+
+```
+ON HOST        inode 327583   contains the change
+IN CONTAINER   inode 310660   does not
+```
+
+A single-file bind mount binds an *inode*, and `aws s3 sync` writes a
+replacement rather than editing in place. Every deploy had handed the host a
+new inode while the container carried on reading the original. Prometheus
+reloaded obediently and re-read the same stale file, and said so with a 200.
+
+**This had been true since the monitoring was added.** Every deploy that
+touched an alert rule had shipped it to the instance and not to the process.
+The `--delete` on that sync had a comment saying it meant a deleted rule stops
+being evaluated; it did not. Nothing in the system could have told me, because
+nothing compares what is running to what is in the repository.
+
+It only surfaced because the prefix change was visible in Prometheus's own
+API, so I had a way to ask "what configuration are you actually using?"
+rather than "did the file get there?" Mounting the directory instead of the
+files fixed it.
+
+Two things I took from this. **A reload that returns 200 only proves it
+re-read a file**, not that it read the right one. And the reason I caught it
+is the same reason I caught the others: I checked the effect, not the status.
+
+### Also went wrong: the alerting path died silently
+
+Serving Alertmanager under a prefix moved its API as well as its UI.
+Prometheus was still posting alerts to `/api/v2/alerts` against a service now
+answering on `/alertmanager/api/v2/alerts`.
+
+Nothing reported an error. Prometheus listed the Alertmanager as `active`
+throughout, because that field is configuration rather than a health check.
+Every notification would have been dropped, and the first sign of it would
+have been an incident that nobody was told about.
+
+After fixing it I did not trust the configuration either. I stopped
+node-exporter, waited out the two-minute threshold, and followed the alert all
+the way through:
+
+```
+2026-12-07T10:09:29+00:00 severity=/critical status=204 bytes=132
+```
+
+That line is the receiver recording the delivery. Rule fired, Prometheus
+posted it to the new path, Alertmanager routed it to the critical receiver,
+the receiver got it, and it resolved when node-exporter came back.
 
 ### What went wrong: my first reading of the fire drill
 

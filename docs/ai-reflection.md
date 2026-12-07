@@ -21,7 +21,7 @@ non-root user, no secrets in git, and the smallest thing that meets the brief.
 | **4** Cloud storage | Private bucket, Block Public Access on, encryption on, versioning on, sharing by presigned URL and never a public ACL — all decided before the task started. Made it flag the lifecycle rules and TLS-only policy it added unasked rather than fold them in silently | S3 bucket, bucket policies, lifecycle rules, presigned URL workflow |
 | **5** Infrastructure as code | Terraform state stays local and git-ignored, and is written up as the weakness it is rather than glossed over. Required proof that the stack self-heals rather than a description of it, which is where the drift test came from | All Terraform: 40 resources, variable validation, account guard |
 | **6** CI/CD | OIDC federation rather than long-lived access keys. Port 22 never opened to GitHub, so deployment goes through SSM. Directed it to verify a criticism of the pipeline before acting on it, which is what found the real gap | Pipeline, OIDC trust policy, SSM deployment, automatic rollback |
-| **7** SRE | Nothing in the monitoring stack is reachable from the internet; it is reached over an SSH tunnel. Required a fire drill that took an alert from metric to delivered notification, rather than a description of how alerting would work | Prometheus, Alertmanager, Grafana, node-exporter, 8 alert rules, CloudWatch alarms |
+| **7** SRE | Required a fire drill that took an alert from metric to delivered notification rather than a description of how alerting would work. Later decided the monitoring had to be reachable without an SSH tunnel, so that it can actually be assessed, and set the condition that publishing it must not mean publishing it unprotected | Prometheus, Alertmanager, Grafana, node-exporter, 8 alert rules, CloudWatch alarms |
 | **Bonus** KVM | Ran every privileged step myself and read each script before running it. **Called time on the task** when the failures had moved away from KVM into successive WSL2 layers and three graded write-ups were still unwritten | Install and build scripts, the investigation, the write-up |
 | Application hardening | Two roles and the boundary between them — a clerk records claims, a manager decides them; not a general permissions system. Generated passwords over fixed ones. Found the bug that hid newly created claims | Authentication, CSRF protection, account lockout, audit trail |
 
@@ -148,6 +148,44 @@ and been pasted into prose as an illustration.
 with a documentation-range address and purged from the history. Worth noting
 that this is not the kind of thing a secret scanner looks for — it is not a
 credential, and nothing would have flagged it automatically.
+
+### Monitoring configuration that never reached the process
+
+Prometheus and Alertmanager had their configuration files bind-mounted
+individually. A single-file bind mount binds an inode, and the deploy's
+`aws s3 sync` writes a replacement file rather than editing in place — so
+every deploy gave the host a new inode while the container carried on reading
+the original.
+
+Measured on the instance: the file on disk was inode 327583 and contained the
+change; the container was reading inode 310660 and did not.
+
+This had been true since the monitoring was added. Every deploy that touched
+an alert rule shipped it to the instance and not to the process, and the
+`--delete` on that sync did not mean what its comment claimed.
+
+**How I caught it:** only because a change I made had a visible consequence in
+Prometheus's own API, so I could ask what configuration it was *using* rather
+than whether the file had arrived. Everything else said it had worked — the
+sync copied the file, the deploy went green, and the reload endpoint returned
+200 while re-reading the same stale file. A reload returning 200 proves it
+re-read a file, not that it read the right one.
+
+### An alert path that failed without saying so
+
+Serving Alertmanager under a URL prefix moved its API as well as its user
+interface. Prometheus kept posting alerts to `/api/v2/alerts` against a
+service that now answered on `/alertmanager/api/v2/alerts`.
+
+Prometheus listed the Alertmanager as `active` the whole time, because that
+field reports configuration rather than a health check. Every notification
+would have been dropped and the first sign would have been an incident nobody
+was told about.
+
+**How I caught it:** I did not trust the fix either. I stopped node-exporter,
+waited out the alert's two-minute threshold, and followed it to the receiver's
+own log — `severity=/critical status=204` — rather than reading the
+configuration back and calling it proved.
 
 ### Its own test suite deleted my data
 

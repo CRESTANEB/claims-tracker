@@ -285,11 +285,14 @@ image built from the commit it deployed.
 ## Task 7 — Site reliability engineering
 
 **What I asked for**
-Prometheus, Grafana and Alertmanager on the instance, not exposed to the
-internet, reached through an SSH tunnel. Alert rules on what is worth
-alerting on. I wrote the incident response procedures and the runbook myself;
-the assistant was only allowed to produce the skeleton and a checklist of what
-a good version covers.
+Prometheus, Grafana and Alertmanager on the instance, originally reachable
+only over an SSH tunnel. Alert rules on what is worth alerting on.
+
+Later I changed that requirement: the monitoring has to be reachable without
+a key, because nobody assessing this will have one. I set the condition that
+publishing it must not mean publishing it unprotected, which is what produced
+the split — Grafana on its own login, and basic auth in front of the two that
+have no authentication at all.
 
 **What it produced**
 - `monitoring/prometheus/prometheus.yml`, `monitoring/prometheus/alerts.yml`

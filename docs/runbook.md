@@ -153,8 +153,8 @@ curl -s -o /dev/null -w '%{http_code}\n' http://13.63.25.252/app/login
 ```
 
 Then confirm the alert has cleared rather than assuming it has. Through the
-tunnel, Prometheus at `http://localhost:9090/alerts` should show no firing
-alerts, and Alertmanager at `http://localhost:9093` should be empty.
+Prometheus at http://13.63.25.252/prometheus/alerts should show no firing
+alerts, and Alertmanager at http://13.63.25.252/alertmanager/ should be empty.
 
 ### 7. Escalate
 
@@ -276,7 +276,7 @@ Most likely causes:
    broken connections. `sudo docker compose restart app`.
 
 Confirm: `/health` returns 200 `ok`, and `claims_total` reappears at
-`http://localhost:9090/graph?g0.expr=claims_total` through the tunnel.
+http://13.63.25.252/prometheus/graph?g0.expr=claims_total
 
 ### HighErrorRate
 
@@ -285,7 +285,7 @@ More than 5% of requests failing, for 5 minutes. **SEV2.**
 The system works for most people and fails for some. Find out which endpoint
 before changing anything.
 
-Through the tunnel, in Prometheus:
+In Prometheus at http://13.63.25.252/prometheus/ :
 
 ```
 sum by (endpoint, status) (rate(claims_http_requests_total{status=~"5.."}[5m]))
@@ -398,8 +398,32 @@ occasional, the answer is the next instance size, not further tuning.
 
 ## Reaching the monitoring
 
-Nothing in the monitoring stack is exposed to the internet — no port is open
-for it and Nginx does not proxy any of it. Reach it over an SSH tunnel:
+Each service is bound to `127.0.0.1` and no port is open for any of them.
+They are published through Nginx on port 80:
+
+| | URL | Credentials |
+| --- | --- | --- |
+| Prometheus | http://13.63.25.252/prometheus/ | basic auth, `viewer` |
+| Alertmanager | http://13.63.25.252/alertmanager/ | basic auth, `viewer` |
+| Grafana | http://13.63.25.252/grafana/ | its own login, `admin` |
+
+Credentials are on the instance and nowhere else:
+
+```bash
+sudo grep -E '^(MONITORING_|GRAFANA_)' /opt/claims-tracker/.env
+```
+
+**`/prometheus/-/` is refused at the proxy**, including `/-/reload` and
+`/-/quit`, regardless of credentials. Reload from the instance instead:
+
+```bash
+curl -X POST http://127.0.0.1:9090/prometheus/-/reload
+curl -X POST http://127.0.0.1:9093/alertmanager/-/reload
+```
+
+### When Nginx is the problem
+
+If the proxy is what is broken, the tunnel still works:
 
 ```bash
 ssh -i ~/.ssh/claims-tracker \
@@ -409,13 +433,33 @@ ssh -i ~/.ssh/claims-tracker \
     ubuntu@13.63.25.252
 ```
 
-Then Prometheus at `http://localhost:9090`, Grafana at `http://localhost:3000`
-and Alertmanager at `http://localhost:9093`.
+**Keep the URL prefix on the tunnelled addresses.** Nginx does not add it —
+the services are configured to serve under it, so it applies on the loopback
+port too: `http://localhost:9090/prometheus/`,
+`http://localhost:9093/alertmanager/`, `http://localhost:3000/grafana/`.
 
-The Grafana password is on the instance:
+### Checking the configuration in use, not the file on disk
+
+The configuration files are bind-mounted from `/opt/claims-tracker/monitoring`.
+Mounting them as a directory is deliberate: single-file bind mounts pin an
+inode, and the deploy replaces files rather than editing them, so the
+container would keep reading the original indefinitely. That bug was live for
+some time and nothing detected it — the file was correct, the deploy was
+green, and the reload returned 200 while re-reading a stale copy.
+
+So when a rule change looks as though it has not taken effect, **ask the
+service what it is using** rather than reading the file:
 
 ```bash
-sudo grep ^GRAFANA_PASSWORD= /opt/claims-tracker/.env
+curl -s -u viewer:PASSWORD http://13.63.25.252/prometheus/api/v1/status/config
+curl -s -u viewer:PASSWORD http://13.63.25.252/prometheus/api/v1/rules
+```
+
+And confirm the mount is a directory:
+
+```bash
+docker inspect claims-tracker-prometheus-1 \
+  --format '{{range .Mounts}}{{.Source}} -> {{.Destination}}{{"\n"}}{{end}}'
 ```
 
 ## Useful commands

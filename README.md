@@ -45,16 +45,39 @@ deliberately traded away.
 | The application | http://13.63.25.252/app/ | Sign in with the accounts above |
 | Health check | http://13.63.25.252/health | Open — returns `{"status":"ok"}` |
 | Pipeline runs | [Actions](../../actions) | GitHub |
-| Prometheus | `http://localhost:9090` | SSH tunnel only — see [Monitoring](#monitoring) |
-| Alertmanager | `http://localhost:9093` | SSH tunnel only |
-| Grafana | `http://localhost:3000` | SSH tunnel only; password is on the instance |
+| Grafana | http://13.63.25.252/grafana/ | Its own login — `admin`, password on the instance |
+| Prometheus | http://13.63.25.252/prometheus/ | Basic auth, below |
+| Alertmanager | http://13.63.25.252/alertmanager/ | Basic auth, below |
 | Application metrics | `/metrics` on the app container | Not proxied by Nginx, deliberately |
 
-Nothing in the monitoring stack is reachable from the internet. There is no
-security group rule for any of those ports and Nginx does not proxy them, so
-reaching them means an SSH tunnel to the instance. That is the intended
-design, not an oversight — the tunnel command is in
-[Monitoring](#monitoring) and in [`docs/runbook.md`](docs/runbook.md).
+**Monitoring login** — `viewer` / `cc200e65b97a6239`
+
+No extra port is open for any of this. Everything is served through Nginx on
+port 80, and the security group still allows only 80 and 22.
+
+The three are **not** protected the same way, because they do not carry the
+same risk:
+
+- **Grafana** has its own login, so it is published as it is.
+- **Prometheus** has no authentication of any kind. Anyone who reaches it
+  reads every metric and every alert rule.
+- **Alertmanager** has none either, and silencing an alert is a *write*, not
+  a read. An unauthenticated Alertmanager on the internet lets a stranger
+  switch the monitoring off.
+
+So the two with no authentication sit behind HTTP basic auth in Nginx. That is
+the control they are missing, not an extra one. Prometheus also runs with
+`--web.enable-lifecycle`, which serves `/-/quit`; the whole `/-/` tree is
+refused at the proxy regardless of credentials, so a leaked password still
+cannot shut Prometheus down.
+
+**This is a deliberate relaxation for assessment.** The original design kept
+all three unreachable and required an SSH tunnel, which is the right default
+and useless to anyone without a key. The tunnel still works and is documented
+in [Monitoring](#monitoring) and [`docs/runbook.md`](docs/runbook.md). Basic
+auth over plain HTTP sends the password in clear text — the same limitation as
+the application login, and acceptable only because every account here guards
+synthetic data.
 
 ### At a glance
 
@@ -447,19 +470,35 @@ See [`docs/task-06-pipeline.md`](docs/task-06-pipeline.md).
 
 ## Monitoring
 
-Prometheus, Grafana, Alertmanager and node-exporter run on the instance,
-**bound to `127.0.0.1` only**. Nothing is reachable from the internet and the
-security group has no rule for any of them.
+Prometheus, Grafana, Alertmanager and node-exporter run on the instance, each
+**bound to `127.0.0.1` only**. The security group has no rule for any of their
+ports. They are published through Nginx on port 80 instead, which is what
+allows them to be protected: Grafana by its own login, Prometheus and
+Alertmanager by basic auth, since neither has any authentication of its own.
+
+- Grafana — http://13.63.25.252/grafana/ (`admin`; password on the instance)
+- Prometheus — http://13.63.25.252/prometheus/ (`viewer` / `cc200e65b97a6239`)
+- Alertmanager — http://13.63.25.252/alertmanager/ (same credentials)
+
+```bash
+sudo grep ^GRAFANA_PASSWORD= /opt/claims-tracker/.env
+```
+
+The SSH tunnel still works and is the route to use if Nginx is the thing that
+is broken:
 
 ```bash
 ssh -i ~/.ssh/claims-tracker \
   -L 9090:127.0.0.1:9090 -L 9093:127.0.0.1:9093 -L 3000:127.0.0.1:3000 \
-  ubuntu@<elastic-ip>
+  ubuntu@13.63.25.252
 ```
 
-Grafana at http://localhost:3000, Prometheus at http://localhost:9090,
-Alertmanager at http://localhost:9093. The Grafana password is generated on
-the instance: `sudo grep ^GRAFANA_PASSWORD= /opt/claims-tracker/.env`.
+Through the tunnel, **keep the prefix**: Prometheus is at
+`http://localhost:9090/prometheus/` and Alertmanager at
+`http://localhost:9093/alertmanager/`. Nginx does not add the prefix — the
+services are configured to serve under it with `--web.route-prefix`, so it
+applies on the loopback port too. Grafana is the same, at
+`http://localhost:3000/grafana/`.
 
 Eight alert rules cover availability, error rate and latency, and disk and
 memory capacity. Because the monitoring runs on the box it watches, CloudWatch

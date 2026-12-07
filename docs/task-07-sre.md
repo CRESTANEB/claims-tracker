@@ -21,26 +21,51 @@ On the instance, in the same Compose stack as the application:
 127.0.0.1:9090   127.0.0.1:9093   127.0.0.1:3000   127.0.0.1:9100
 ```
 
-and confirmed closed from the internet. The security group has no rule for any
-of them either, so there are two independent reasons they are unreachable.
+and the security group has no rule for any of them, so no port of theirs is
+reachable directly.
 
 ### Reaching them
+
+They are published through Nginx on port 80, which is what makes it possible
+to put something in front of them:
+
+| | URL | Protected by |
+| --- | --- | --- |
+| Grafana | http://13.63.25.252/grafana/ | its own login |
+| Prometheus | http://13.63.25.252/prometheus/ | basic auth in Nginx |
+| Alertmanager | http://13.63.25.252/alertmanager/ | basic auth in Nginx |
+
+The split is the point. Grafana authenticates. **Prometheus and Alertmanager
+do not authenticate at all** — and for Alertmanager that matters more than it
+first appears, because silencing an alert is a write. Publishing an
+unauthenticated Alertmanager means a stranger can switch the monitoring off.
+Basic auth is the control they are missing, not an extra one.
+
+Prometheus also runs with `--web.enable-lifecycle`, so it serves `/-/quit`.
+The whole `/-/` tree is refused at the proxy regardless of credentials,
+because basic auth over plain HTTP is one leaked password away from somebody
+shutting the monitoring down.
+
+This is a deliberate relaxation so the system can be assessed by someone with
+no SSH key. The original design kept all three unreachable, and the tunnel
+still works if Nginx is what is broken:
 
 ```bash
 ssh -i ~/.ssh/claims-tracker \
   -L 9090:127.0.0.1:9090 \
   -L 9093:127.0.0.1:9093 \
   -L 3000:127.0.0.1:3000 \
-  ubuntu@<elastic-ip>
+  ubuntu@13.63.25.252
 ```
 
-Then Grafana is at http://localhost:3000, Prometheus at http://localhost:9090
-and Alertmanager at http://localhost:9093.
+Keep the URL prefix on the tunnelled addresses — the services serve under it
+themselves via `--web.route-prefix`, so Nginx is not what adds it.
 
-Grafana's admin password is generated on the instance at first deploy:
+Credentials are generated on the instance at first deploy and exist nowhere
+else:
 
 ```bash
-sudo grep ^GRAFANA_PASSWORD= /opt/claims-tracker/.env
+sudo grep -E '^(MONITORING_|GRAFANA_)' /opt/claims-tracker/.env
 ```
 
 ## What is scraped
