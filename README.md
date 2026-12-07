@@ -7,6 +7,48 @@ take-home assessment.
 **All data is synthetic.** The facilities, insurers and member numbers in the
 seed data are invented. No real patient, member or facility information is used.
 
+---
+
+## Start here
+
+**Live system:** http://13.63.25.252/ — the application is at
+[`/app/`](http://13.63.25.252/app/)
+
+| Role | Username | Password |
+| --- | --- | --- |
+| Manager | `manager` | _(fill in before submitting)_ |
+| Clerk | `clerk` | _(fill in before submitting)_ |
+
+These are demonstration accounts on an instance holding only synthetic data.
+See [Signing in](#signing-in) for how they are generated and what is
+deliberately traded away.
+
+### Where each task is
+
+| Task | Deliverable | Where to look |
+| --- | --- | --- |
+| 1 — Version control | This repository | The commit history; `.gitignore` is the first commit |
+| 2 — Containerization | [`Dockerfile`](Dockerfile), [`docker-compose.yml`](docker-compose.yml) | [Containers](#containers) below |
+| 3 — Cloud infrastructure | [`infra/`](infra/) | [Cloud infrastructure](#cloud-infrastructure) below |
+| 4 — Cloud storage | [`infra/storage.tf`](infra/storage.tf) | [`docs/task-04-storage.md`](docs/task-04-storage.md) |
+| 5 — Infrastructure as code | [`infra/`](infra/) | [`docs/task-05-iac.md`](docs/task-05-iac.md) |
+| 6 — CI/CD | [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) | [`docs/task-06-pipeline.md`](docs/task-06-pipeline.md) |
+| 7 — SRE | [`monitoring/`](monitoring/) | [`docs/task-07-sre.md`](docs/task-07-sre.md) and [`docs/runbook.md`](docs/runbook.md) |
+| Bonus — KVM | — | [`docs/bonus-kvm.md`](docs/bonus-kvm.md) |
+| AI declaration | — | [`docs/ai-reflection.md`](docs/ai-reflection.md) and [`docs/ai-usage.md`](docs/ai-usage.md) |
+
+### At a glance
+
+| | |
+| --- | --- |
+| Tests | 85, run in CI before any deployment |
+| Infrastructure | 40 Terraform-managed resources, `eu-north-1` |
+| Deployment | GitHub Actions → OIDC → S3 → SSM Run Command. No AWS keys, no open SSH to GitHub |
+| Monitoring | Prometheus, Alertmanager, Grafana, node-exporter, plus CloudWatch alarms outside the instance |
+| Open ports | 80 from anywhere, 22 from one address. Nothing else |
+
+---
+
 ## What it does
 
 - Sign in as one of two roles, a clerk or a manager

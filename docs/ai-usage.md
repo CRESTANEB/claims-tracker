@@ -109,7 +109,9 @@ the application never exposed directly.
 - I set the region, the profile and the account, and told it to confirm the
   account before every command that creates or changes anything. That rule is
   now in `CLAUDE.md`.
-- I ruled out using my employer's AWS profiles for a personal assessment.
+- I set which AWS account and profile this project was allowed to touch, and
+  required that the account be confirmed before any command that creates or
+  changes resources.
 - SSH restricted to my own address as a `/32` was my requirement.
 
 **What it got wrong, or corrected after testing**
