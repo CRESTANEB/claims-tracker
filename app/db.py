@@ -34,10 +34,22 @@ def init_db():
     """Create the table, then seed it only if it is empty."""
     with connect() as conn:
         with conn.cursor() as cur:
-            # Gunicorn starts several workers at once, all running this.
-            # The lock makes the count-then-seed below atomic: without it every
-            # worker can see an empty table and insert the seed. Measured at 8
-            # workers: 9 rows with the lock, 54 without.
+            # Gunicorn starts several workers at once, all running this, and
+            # count-then-seed is a race: every worker can see an empty table
+            # and insert the seed.
+            #
+            # What was measured at 8 workers is worth stating precisely,
+            # because it is not what it first appeared to be. Removing this
+            # lock changed nothing: still 9 rows. The reason is the line below
+            # it -- CREATE TABLE IF NOT EXISTS takes an ACCESS EXCLUSIVE lock,
+            # which was already serialising the workers by accident. With the
+            # DDL moved out of the transaction the race appeared at once: 54
+            # rows without this lock, 9 with it.
+            #
+            # So the lock is doing real work, but it was not doing it yet; the
+            # schema creation was. Moving the DDL into a proper migration step
+            # -- which is the right thing to do -- removes that accidental
+            # protection, and this lock is what stops that becoming a bug.
             cur.execute("SELECT pg_advisory_xact_lock(%s)", (_INIT_LOCK_KEY,))
             cur.execute(SQL_DIR.joinpath("schema.sql").read_text())
             cur.execute("SELECT count(*) FROM claims")
