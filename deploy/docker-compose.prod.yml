@@ -60,8 +60,14 @@ services:
       - --web.route-prefix=/prometheus/
       - --web.external-url=${PUBLIC_BASE_URL:-http://localhost}/prometheus/
     volumes:
-      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      # The DIRECTORY, not the two files individually.
+      #
+      # A single-file bind mount pins the inode. `aws s3 sync` writes a
+      # replacement file rather than editing in place, so the host gets a new
+      # inode and the container carries on reading the original -- forever.
+      # Config changes reached the instance and never reached the process,
+      # and reloading re-read the same stale file and reported success.
+      - ./monitoring/prometheus:/etc/prometheus:ro
       - prometheus-data:/prometheus
     ports:
       - "127.0.0.1:9090:9090"
@@ -78,7 +84,8 @@ services:
       - --web.route-prefix=/alertmanager/
       - --web.external-url=${PUBLIC_BASE_URL:-http://localhost}/alertmanager/
     volumes:
-      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      # A directory, for the same reason as Prometheus above.
+      - ./monitoring/alertmanager:/etc/alertmanager:ro
       - alertmanager-data:/alertmanager
     ports:
       - "127.0.0.1:9093:9093"
@@ -91,7 +98,9 @@ services:
   alert-sink:
     image: nginx:alpine
     volumes:
-      - ./monitoring/alert-sink/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # A directory, for the same reason. nginx includes conf.d/*.conf, so
+      # the file keeps working under its own name.
+      - ./monitoring/alert-sink:/etc/nginx/conf.d:ro
     restart: unless-stopped
     mem_limit: 32m
 
