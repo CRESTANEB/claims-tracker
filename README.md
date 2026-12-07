@@ -46,9 +46,26 @@ Account passwords are **not in this repository**. They are written to
   sudo grep -E '^(CLERK|MANAGER)_PASSWORD=' /opt/claims-tracker/.env
   ```
 
-<!-- REVIEWERS: if this demonstration is being handed to someone who has no
-     other way in, put the two usernames and their passwords here. They are
-     demonstration accounts on an instance holding only synthetic data. -->
+### Demonstration accounts
+
+Published deliberately, so that anyone assessing this can open it:
+
+| Role | Username | Password |
+| --- | --- | --- |
+| Manager | `manager` | _(fill in before submitting)_ |
+| Clerk | `clerk` | _(fill in before submitting)_ |
+
+These are demonstration accounts on an instance holding nothing but synthetic
+data. They are **not** written into the deploy script or anywhere else in this
+repository. The pipeline passes them in from the GitHub secrets
+`DEMO_CLERK_PASSWORD` and `DEMO_MANAGER_PASSWORD`; with those unset, the
+deploy generates random passwords instead and nobody can sign in without
+reading them off the instance. The session signing key and the database
+password are always generated on the instance and are never published.
+
+The configured password wins over whatever is stored, so changing one of these
+is a matter of updating the secret and redeploying, not of connecting to the
+database.
 
 ### Known limitations, stated deliberately
 

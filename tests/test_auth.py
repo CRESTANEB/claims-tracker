@@ -225,3 +225,71 @@ def test_login_attempts_are_counted(anon, manager):
     sign_in(anon, "manager", "wrong")
     body = manager.get("/metrics").get_data(as_text=True)
     assert "claims_login_attempts_total" in body
+
+# ------------------------------------------------- accounts follow the config
+
+
+def test_a_changed_password_is_applied_on_restart(flask_app):
+    """The environment is the source of truth for these bootstrap accounts.
+
+    Without this, a deployment whose password nobody knows can only be fixed
+    by connecting to the database. Changing it is redeploying with a new
+    value instead.
+    """
+    import auth
+    import db
+    from werkzeug.security import generate_password_hash
+
+    with db.connect() as conn:
+        with conn.cursor() as cur:
+            # Stand in for an account created with some older password.
+            cur.execute(
+                "UPDATE users SET password_hash = %s WHERE username = 'manager'",
+                (generate_password_hash("the-old-password"),),
+            )
+        conn.commit()
+
+    client = flask_app.test_client()
+    assert sign_in(client, "manager", MANAGER_PASSWORD).status_code == 401
+
+    # What init_db() does on every container start.
+    with db.connect() as conn:
+        with conn.cursor() as cur:
+            auth.seed_users(cur)
+        conn.commit()
+
+    assert sign_in(flask_app.test_client(), "manager", MANAGER_PASSWORD).status_code == 302
+    assert sign_in(flask_app.test_client(), "manager", "the-old-password").status_code == 401
+
+
+def test_a_matching_password_is_left_alone(flask_app):
+    """Reconciling must not rewrite the hash when nothing has changed."""
+    import auth
+    import db
+
+    with db.connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("SELECT password_hash FROM users WHERE username = 'clerk'")
+            before = cur.fetchone()[0]
+            auth.seed_users(cur)
+            cur.execute("SELECT password_hash FROM users WHERE username = 'clerk'")
+            after = cur.fetchone()[0]
+        conn.commit()
+
+    assert before == after
+
+
+def test_a_role_with_no_password_configured_is_left_alone(flask_app, monkeypatch):
+    """A known default password would be worse than a missing account."""
+    import auth
+    import db
+
+    monkeypatch.delenv("CLERK_PASSWORD", raising=False)
+    monkeypatch.setenv("CLERK_USERNAME", "nobody-configured")
+
+    with db.connect() as conn:
+        with conn.cursor() as cur:
+            auth.seed_users(cur)
+            cur.execute("SELECT count(*) FROM users WHERE username = 'nobody-configured'")
+            assert cur.fetchone()[0] == 0
+        conn.commit()

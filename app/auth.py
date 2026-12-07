@@ -48,35 +48,56 @@ SESSION_IDLE_LIMIT = timedelta(hours=8)
 
 
 def seed_users(cur):
-    """Create the two accounts from environment variables, once.
+    """Reconcile the two accounts with the environment on every start.
 
     Called from db.init_db() inside the advisory lock, so concurrent workers
     cannot both insert the same username.
 
-    An existing account is never overwritten: changing a password is a
-    deliberate act, not a side effect of a container restart. A missing
-    password variable leaves that account uncreated rather than inventing a
-    default, because a known default password is worse than no account.
+    The environment is the source of truth for these two accounts: if the
+    configured password differs from the stored hash, the stored hash is
+    replaced. That is a deliberate choice for bootstrap accounts, and it has
+    one specific purpose -- changing the password is redeploying with a new
+    value, rather than connecting to the database to delete a row. Without it
+    a deployment can end up with a password nobody knows and no way to change
+    it.
+
+    It does mean a restart resets a password changed by any other means.
+    There is no other means: there is no password-change screen, and these are
+    the only two accounts. For a system with real users this would be wrong,
+    and the accounts would be managed rather than configured.
+
+    A missing password variable leaves that account alone rather than
+    inventing a default, because a known default password is worse than no
+    account at all.
     """
     for role in ROLES:
         username = os.environ.get(f"{role.upper()}_USERNAME", role)
         password = os.environ.get(f"{role.upper()}_PASSWORD")
 
         if not password:
-            log.warning("No %s_PASSWORD set; the %s account was not created",
+            log.warning("No %s_PASSWORD set; the %s account was left alone",
                         role.upper(), role)
             continue
 
-        cur.execute("SELECT 1 FROM users WHERE username = %s", (username,))
-        if cur.fetchone():
+        cur.execute("SELECT password_hash FROM users WHERE username = %s", (username,))
+        existing = cur.fetchone()
+
+        if existing is None:
+            cur.execute(
+                "INSERT INTO users (username, password_hash, role) VALUES (%s, %s, %s)",
+                (username, generate_password_hash(password), role),
+            )
+            # The username is safe to log. The password is not, and is not.
+            log.info("Created the %s account %r", role, username)
             continue
 
-        cur.execute(
-            "INSERT INTO users (username, password_hash, role) VALUES (%s, %s, %s)",
-            (username, generate_password_hash(password), role),
-        )
-        # The username is safe to log. The password is not, and is not.
-        log.info("Created the %s account %r", role, username)
+        if not check_password_hash(existing[0], password):
+            cur.execute(
+                "UPDATE users SET password_hash = %s, role = %s, "
+                "failed_logins = 0, locked_until = NULL WHERE username = %s",
+                (generate_password_hash(password), role, username),
+            )
+            log.info("Reset the %s account %r from configuration", role, username)
 
 
 # ------------------------------------------------------------------- sign-in
