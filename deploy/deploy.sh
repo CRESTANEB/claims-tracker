@@ -121,6 +121,56 @@ aws s3 cp "s3://${BUCKET}/artifacts/docker-compose.prod.yml" docker-compose.yml 
 log "syncing monitoring configuration"
 aws s3 sync "s3://${BUCKET}/artifacts/monitoring/" ./monitoring/ --delete --quiet
 
+# --- the Nginx site ------------------------------------------------------
+# Deployed rather than baked in. cloud-init writes a copy on first boot so the
+# instance serves something before any deploy has run; from then on this is
+# the source of truth, so a routing change ships like any other change.
+log "installing the Nginx site"
+aws s3 cp "s3://${BUCKET}/artifacts/nginx/claims-tracker.conf" /tmp/claims-tracker.conf --quiet
+
+# Prometheus and Alertmanager have no authentication of their own, so Nginx
+# supplies it. Generated here, never in the repository or the pipeline.
+if ! grep -q '^MONITORING_PASSWORD=' .env; then
+  log "generating the monitoring password"
+  printf 'MONITORING_USER=%s\n' "${MONITORING_USER:-viewer}" >> .env
+  printf 'MONITORING_PASSWORD=%s\n' "$(gen_secret 8)" >> .env
+  chmod 600 .env
+fi
+MON_USER="$(grep '^MONITORING_USER=' .env | cut -d= -f2-)"
+MON_PASS="$(grep '^MONITORING_PASSWORD=' .env | cut -d= -f2-)"
+
+# Grafana, Prometheus and Alertmanager each build absolute links from this.
+# Persisted rather than taken from the environment, so that a later
+# `docker compose up -d` run by hand produces the same URLs as a deploy.
+if [ -n "${PUBLIC_BASE_URL:-}" ]; then
+  if grep -q '^PUBLIC_BASE_URL=' .env; then
+    sed -i "s|^PUBLIC_BASE_URL=.*|PUBLIC_BASE_URL=${PUBLIC_BASE_URL}|" .env
+  else
+    printf 'PUBLIC_BASE_URL=%s\n' "$PUBLIC_BASE_URL" >> .env
+  fi
+  chmod 600 .env
+fi
+
+# apr1 rather than bcrypt: openssl can produce it without extra packages, and
+# nginx reads it natively. The file is root-only.
+printf '%s:%s\n' "$MON_USER" "$(openssl passwd -apr1 "$MON_PASS")" \
+  > /etc/nginx/.htpasswd-monitoring
+chmod 640 /etc/nginx/.htpasswd-monitoring
+chown root:www-data /etc/nginx/.htpasswd-monitoring
+
+cp /tmp/claims-tracker.conf /etc/nginx/sites-available/claims-tracker
+
+# Validate before reloading. A bad config that is never loaded is a failed
+# deploy; a bad config that IS loaded takes the site down.
+if nginx -t 2>/dev/null; then
+  systemctl reload nginx
+  log "Nginx reloaded"
+else
+  log "FATAL: the Nginx configuration is invalid, not reloading"
+  nginx -t || true
+  exit 1
+fi
+
 log "loading image"
 gunzip -c /tmp/image.tar.gz | docker load
 rm -f /tmp/image.tar.gz

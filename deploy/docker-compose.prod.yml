@@ -55,6 +55,10 @@ services:
       # 15 days is plenty for this box and keeps the disk alert honest.
       - --storage.tsdb.retention.time=15d
       - --web.enable-lifecycle
+      # Served under /prometheus/ through Nginx. Prometheus builds its own
+      # links from this, so without it every link in the UI would 404.
+      - --web.route-prefix=/prometheus/
+      - --web.external-url=${PUBLIC_BASE_URL:-http://localhost}/prometheus/
     volumes:
       - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
@@ -69,6 +73,10 @@ services:
     command:
       - --config.file=/etc/alertmanager/alertmanager.yml
       - --storage.path=/alertmanager
+      # Same reason as Prometheus, and the external URL is also what the
+      # "View in AlertManager" link in a notification points at.
+      - --web.route-prefix=/alertmanager/
+      - --web.external-url=${PUBLIC_BASE_URL:-http://localhost}/alertmanager/
     volumes:
       - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
       - alertmanager-data:/alertmanager
@@ -110,7 +118,12 @@ services:
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       # Reached through an SSH tunnel, so it is served at localhost.
-      GF_SERVER_ROOT_URL: http://localhost:3000
+      # Published under /grafana/ through Nginx. Both of these are needed:
+      # the root URL is what Grafana puts in redirects and asset links, and
+      # serve_from_sub_path makes it expect the prefix on incoming requests.
+      # Set only one and the login redirect loops.
+      GF_SERVER_ROOT_URL: ${PUBLIC_BASE_URL:-http://localhost}/grafana/
+      GF_SERVER_SERVE_FROM_SUB_PATH: "true"
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
     volumes:
