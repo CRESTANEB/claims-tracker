@@ -1,48 +1,174 @@
 {% extends "base.html" %}
 
 {% block content %}
-<div class="filters">
-  Filter:
-  <a href="{{ url_for('list_claims') }}" class="{{ 'on' if not selected }}">all</a>
-  {% for status in statuses %}
-    <a href="{{ url_for('list_claims', status=status) }}"
-       class="{{ 'on' if selected == status }}">{{ status }}</a>
-  {% endfor %}
+<div class="page-head">
+  <div>
+    <h1>Claims</h1>
+    <p class="subtitle">Every claim in the system, newest first.</p>
+  </div>
+</div>
+
+{% if summary.count %}
+<section class="card card-pad summary" aria-labelledby="summary-heading">
+  <h2 id="summary-heading" class="visually-hidden">Summary of all claims</h2>
+
+  <div>
+    <p class="hero-label">Total claimed</p>
+    <!-- The one headline figure on the page. The exact amount is on the
+         title attribute, so shortening it hides nothing. -->
+    <div class="hero-value" title="KES {{ summary.amount | kes }}">
+      <span class="unit">KES</span>{{ summary.amount | kes_short }}
+    </div>
+    <p class="hero-note">
+      across {{ summary.count }} claim{{ '' if summary.count == 1 else 's' }}
+    </p>
+  </div>
+
+  <div>
+    <!-- One whole split into parts. Widths are the share of claims in each
+         status; a status with no claims draws nothing at all. -->
+    <div class="pipeline" role="img"
+         aria-label="{% for seg in summary.segments %}{% if seg.count %}{{ seg.count }} {{ seg.status }} ({{ '%.0f' % seg.share }}%). {% endif %}{% endfor %}">
+      {% for seg in summary.segments %}
+        {% if seg.count %}
+        <div class="pipeline-seg is-{{ seg.status }}"
+             style="flex: {{ '%.4f' % seg.share }} 1 0"
+             title="{{ seg.status }}: {{ seg.count }} claim{{ '' if seg.count == 1 else 's' }}, KES {{ seg.amount | kes }}">
+          {%- if seg.show_label %}{{ '%.0f' % seg.share }}%{% endif -%}
+        </div>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <!-- Names the parts in the same order as the bar. Colour identifies
+         nothing on its own: the word next to each dot does. -->
+    <ul class="legend">
+      {% for seg in summary.segments %}
+      <li>
+        <span class="dot is-{{ seg.status }}" aria-hidden="true"></span>
+        <span class="name">{{ seg.status | capitalize }}</span>
+        <span class="count">{{ seg.count }}</span>
+        {% if seg.count and not seg.show_label %}
+          <span class="amount">{{ '%.0f' % seg.share }}%</span>
+        {% endif %}
+        <span class="amount">KES {{ seg.amount | kes_short }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+
+<div class="toolbar">
+  <!-- Real links, so filtering works with JavaScript switched off. -->
+  <nav class="segmented" aria-label="Filter claims by status">
+    <a href="{{ url_for('list_claims') }}"
+       {% if not selected %}aria-current="true"{% endif %}>
+      All <span class="tally">{{ summary.count }}</span>
+    </a>
+    {% for status in statuses %}
+      <a href="{{ url_for('list_claims', status=status) }}"
+         {% if selected == status %}aria-current="true"{% endif %}>
+        <span class="dot is-{{ status }}" aria-hidden="true"></span>
+        {{ status | capitalize }}
+        <span class="tally">{{ summary.counts[status] }}</span>
+      </a>
+    {% endfor %}
+  </nav>
+
+  {% if claims %}
+  <div class="search js-only">
+    <span class="icon" aria-hidden="true">&#9906;</span>
+    <label class="visually-hidden" for="claim-search">Search the claims shown</label>
+    <input id="claim-search" type="search" data-search autocomplete="off"
+           placeholder="Search facility, insurer, member&hellip;  /">
+  </div>
+  <span class="result-count js-only" data-result-count aria-live="polite"></span>
+  {% endif %}
 </div>
 
 {% if not claims %}
-  <p class="muted">No claims to show.</p>
+  <div class="card empty">
+    <span class="big">
+      {% if selected %}No {{ selected }} claims{% else %}No claims yet{% endif %}
+    </span>
+    <span>
+      {% if selected %}
+        Nothing is sitting in this status right now.
+        <a href="{{ url_for('list_claims') }}">Show all claims</a>.
+      {% else %}
+        Add the first one to get started.
+      {% endif %}
+    </span>
+    {% if not selected %}
+      <a class="btn btn-primary" href="{{ url_for('new_claim_form') }}">New claim</a>
+    {% endif %}
+  </div>
 {% else %}
-<table>
-  <thead>
-    <tr>
-      <th>#</th><th>Facility</th><th>Insurer</th><th>Member</th>
-      <th style="text-align:right">Amount (KES)</th><th>Status</th><th>Created</th><th>Move to</th>
-    </tr>
-  </thead>
-  <tbody>
-  {% for claim in claims %}
-    <tr>
-      <td>{{ claim.id }}</td>
-      <td>{{ claim.facility }}</td>
-      <td>{{ claim.insurer }}</td>
-      <td>{{ claim.member_number }}</td>
-      <td class="amount">{{ claim.amount_kes | kes }}</td>
-      <td><span class="status status-{{ claim.status }}">{{ claim.status }}</span></td>
-      <td class="muted">{{ claim.created_at.strftime('%Y-%m-%d %H:%M') }}</td>
-      <td>
-        {% for next_status in moves[claim.status] | sort %}
-          <form class="inline" method="post" action="{{ url_for('change_status', claim_id=claim.id) }}">
-            <input type="hidden" name="status" value="{{ next_status }}">
-            <button type="submit">{{ next_status }}</button>
-          </form>
-        {% else %}
-          <span class="muted">final</span>
-        {% endfor %}
-      </td>
-    </tr>
-  {% endfor %}
-  </tbody>
-</table>
+<div class="table-wrap">
+  <table data-claims-table>
+    <caption class="visually-hidden">
+      {{ claims | length }} claim{{ '' if claims | length == 1 else 's' }}{% if selected %} with status {{ selected }}{% endif %}.
+    </caption>
+    <thead>
+      <tr>
+        <!-- data-sort-col turns the header into a sort button in app.js. The
+             markup stays plain text, so no-JavaScript sees no dead control. -->
+        <th data-sort-col="id" data-sort-numeric>#</th>
+        <th data-sort-col="facility">Facility</th>
+        <th data-sort-col="insurer">Insurer</th>
+        <th data-sort-col="member">Member</th>
+        <th class="num" data-sort-col="amount" data-sort-numeric>Amount (KES)</th>
+        <th data-sort-col="status">Status</th>
+        <th data-sort-col="created" data-sort-numeric>Created</th>
+        <th>Move to</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for claim in claims %}
+      <!-- data-status is the hook the tests count. It is deliberately not a
+           style class, so the look can change without touching the tests. -->
+      <tr data-status="{{ claim.status }}"
+          data-search-text="{{ claim.id }} {{ claim.facility }} {{ claim.insurer }} {{ claim.member_number }} {{ claim.status }}">
+        <td class="col-id" data-sort-key="id" data-sort-value="{{ claim.id }}">{{ claim.id }}</td>
+        <td class="strong" data-sort-key="facility">{{ claim.facility }}</td>
+        <td data-sort-key="insurer">{{ claim.insurer }}</td>
+        <td class="mono-ish" data-sort-key="member">{{ claim.member_number }}</td>
+        <td class="num" data-sort-key="amount" data-sort-value="{{ claim.amount_kes }}">
+          {{ claim.amount_kes | kes }}
+        </td>
+        <td data-sort-key="status" data-sort-value="{{ claim.status }}">
+          <span class="status status-{{ claim.status }}"><span class="label">{{ claim.status }}</span></span>
+        </td>
+        <td class="muted" data-sort-key="created"
+            data-sort-value="{{ claim.created_at.timestamp() }}">
+          {{ claim.created_at.strftime('%d %b %Y, %H:%M') }}
+        </td>
+        <td>
+          <div class="moves">
+          {% for next_status in moves[claim.status] | sort %}
+            <!-- A real form post. data-move only tells app.js to stop a
+                 second click while the first is still in flight. -->
+            <form method="post" data-move
+                  action="{{ url_for('change_status', claim_id=claim.id) }}">
+              <input type="hidden" name="status" value="{{ next_status }}">
+              <button class="btn btn-sm move-{{ next_status }}" type="submit">
+                {{ next_status | capitalize }}
+              </button>
+            </form>
+          {% else %}
+            <span class="muted">&mdash;</span>
+          {% endfor %}
+          </div>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <!-- Shown by app.js when a search hides every row. -->
+  <div class="no-matches js-only" data-no-matches hidden>
+    No claims match that search.
+  </div>
+</div>
 {% endif %}
 {% endblock %}

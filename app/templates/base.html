@@ -3,37 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>{% block title %}Claims Tracker{% endblock %}</title>
-  <style>
-    body { font-family: system-ui, sans-serif; margin: 2rem auto; max-width: 70rem; padding: 0 1rem; color: #1b1b1f; }
-    header { display: flex; align-items: baseline; gap: 1.5rem; border-bottom: 2px solid #4b2e83; padding-bottom: .75rem; }
-    h1 { font-size: 1.4rem; margin: 0; color: #4b2e83; }
-    a { color: #4b2e83; }
-    table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
-    th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid #ddd; font-size: .92rem; }
-    th { background: #f4f2f8; }
-    td.amount { text-align: right; white-space: nowrap; }
-    .status { padding: .1rem .5rem; border-radius: 1rem; font-size: .8rem; }
-    .status-submitted { background: #e8e8ef; }
-    .status-approved  { background: #dff0d8; }
-    .status-rejected  { background: #f5d6d6; }
-    .status-paid      { background: #d6e4f5; }
-    .filters { margin-top: 1rem; font-size: .9rem; }
-    .filters a { margin-right: .6rem; }
-    .filters a.on { font-weight: 700; text-decoration: none; }
-    form.inline { display: inline; }
-    button { cursor: pointer; font-size: .8rem; padding: .15rem .5rem; }
-    label { display: block; margin-top: .8rem; font-size: .9rem; }
-    input, select { padding: .4rem; width: 100%; max-width: 24rem; font-size: .95rem; }
-    .error { background: #f5d6d6; padding: .6rem .8rem; margin-top: 1rem; border-left: 4px solid #a33; }
-    .muted { color: #666; font-size: .85rem; }
-  </style>
+
+  <!-- Applied before first paint so a dark-theme reload does not flash white.
+       Waiting for app.js at the end of the body would be one frame too late. -->
+  <script>
+    try {
+      var t = localStorage.getItem("claims-theme");
+      if (t === "light" || t === "dark") {
+        document.documentElement.setAttribute("data-theme", t);
+      }
+    } catch (e) {}
+  </script>
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
 </head>
 <body>
-  <header>
-    <h1><a href="{{ url_for('list_claims') }}" style="text-decoration:none">Claims Tracker</a></h1>
-    <a href="{{ url_for('new_claim_form') }}">New claim</a>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('list_claims') }}">
+      <span class="brand-mark" aria-hidden="true">CT</span>
+      Claims Tracker
+    </a>
+
+    <span class="topbar-spacer"></span>
+
+    <nav>
+      <button class="btn btn-ghost btn-sm js-only" type="button"
+              data-theme-toggle aria-label="Switch theme">
+        <span data-theme-icon="light" aria-hidden="true" hidden>&#9789;</span>
+        <span data-theme-icon="dark" aria-hidden="true" hidden>&#9728;</span>
+      </button>
+      <a class="btn btn-primary btn-sm" href="{{ url_for('new_claim_form') }}">
+        <span aria-hidden="true">+</span> New claim
+      </a>
+    </nav>
   </header>
-  {% block content %}{% endblock %}
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  <!-- Deferred: the page is useful before this file arrives, and every
+       feature in it is an enhancement rather than a requirement. -->
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
 </body>
 </html>

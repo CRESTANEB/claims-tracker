@@ -27,7 +27,7 @@ def test_list_is_newest_first(client):
 ])
 def test_status_filter(client, status, expected):
     body = client.get(f"/?status={status}").get_data(as_text=True)
-    assert body.count(f'class="status status-{status}"') == expected
+    assert body.count(f'data-status="{status}"') == expected
 
 
 def test_unknown_status_filter_is_rejected(client):
@@ -77,11 +77,11 @@ def test_invalid_claim_is_rejected(client, field, value):
 
 
 def test_rejected_claim_is_not_saved(client):
-    before = client.get("/").get_data(as_text=True).count('class="status status-')
+    before = client.get("/").get_data(as_text=True).count('data-status="')
     client.post("/claims", data={
         "facility": "", "insurer": "X", "member_number": "Y", "amount_kes": "10",
     })
-    after = client.get("/").get_data(as_text=True).count('class="status status-')
+    after = client.get("/").get_data(as_text=True).count('data-status="')
     assert before == after
 
 
@@ -123,7 +123,7 @@ def test_unknown_claim_is_404(client):
 def test_status_change_persists(client):
     client.post(f"/claims/{SUBMITTED}/status", data={"status": "approved"})
     body = client.get("/?status=approved").get_data(as_text=True)
-    assert body.count('class="status status-approved"') == 3
+    assert body.count('data-status="approved"') == 3
 
 
 def test_metrics_exposes_the_three_signals(client):
@@ -137,3 +137,83 @@ def test_metrics_exposes_the_three_signals(client):
 def test_metrics_does_not_count_itself(client):
     body = client.get("/metrics").get_data(as_text=True)
     assert 'endpoint="metrics"' not in body
+
+# --------------------------------------------------------------- summary bar
+
+
+def test_summary_totals_cover_every_claim(client):
+    body = client.get("/").get_data(as_text=True)
+    # The nine seed rows add up to this. The exact figure is on the title
+    # attribute even though the headline is shortened.
+    assert 'title="KES 134,741.50"' in body
+    assert "across 9 claims" in body
+
+
+def test_summary_ignores_the_status_filter(client):
+    """The summary describes the whole book, so filtering must not change it.
+
+    It is drawn above a filtered table, and a summary that moved with the
+    filter would be read as the totals for everything.
+    """
+    body = client.get("/?status=rejected").get_data(as_text=True)
+    assert "across 9 claims" in body
+    # ...while the table below it is genuinely filtered.
+    assert body.count('data-status="') == 1
+
+
+def test_pipeline_draws_one_segment_per_occupied_status(client):
+    body = client.get("/").get_data(as_text=True)
+    for status in ("submitted", "approved", "rejected", "paid"):
+        assert f'pipeline-seg is-{status}' in body
+
+
+def test_pipeline_omits_a_status_with_no_claims(client):
+    import db
+
+    with db.connect() as conn:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM claims WHERE status = 'rejected'")
+        conn.commit()
+
+    body = client.get("/").get_data(as_text=True)
+    assert "pipeline-seg is-rejected" not in body
+    # The legend still names it, so the status does not vanish from the page.
+    assert "dot is-rejected" in body
+
+
+@pytest.mark.parametrize("amount,expected", [
+    ("0", "0"),
+    ("980.00", "980"),
+    ("1250.50", "1.25K"),
+    ("49400.50", "49.40K"),
+    ("1000000", "1M"),
+    ("1250000", "1.25M"),
+    ("2500000000", "2.50B"),
+])
+def test_short_money_formatting(flask_app, amount, expected):
+    from decimal import Decimal
+
+    import app as app_module
+
+    assert app_module.format_kes_short(Decimal(amount)) == expected
+
+
+# ------------------------------------------------------------ static assets
+
+
+@pytest.mark.parametrize("path", ["/static/css/app.css", "/static/js/app.js"])
+def test_front_end_assets_are_served(client, path):
+    """Catches the static directory being left out of the container image.
+
+    Without this the page would still return 200 and simply render unstyled,
+    which a health check would never notice.
+    """
+    response = client.get(path)
+    assert response.status_code == 200
+    assert len(response.data) > 1000
+
+
+def test_page_links_both_assets(client):
+    body = client.get("/").get_data(as_text=True)
+    assert "css/app.css" in body
+    assert "js/app.js" in body

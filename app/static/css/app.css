@@ -1,0 +1,891 @@
+/* Claims Tracker - design tokens and components.
+ *
+ * Served by Flask from /static. Nginx proxies the app under /app/, and
+ * ProxyFix makes url_for('static', ...) emit /app/static/..., so the same
+ * stylesheet works whether the app is reached directly or through Nginx.
+ *
+ * Colour comes from a validated palette. The four status hues are the fixed
+ * status palette (warning / good / blue / critical). Status warning sits below
+ * 3:1 on the light surface by design, so no status colour is ever the only
+ * carrier of meaning: every chip has a text label, every pipeline segment is
+ * directly labelled or named in the legend, and the full table sits below.
+ */
+
+/* ---------------------------------------------------------------- tokens */
+
+:root {
+  color-scheme: light;
+
+  --surface-page: #f9f9f9;
+  --surface-card: #ffffff;
+  --surface-sunk: #f2f2f3;
+  --surface-hover: rgba(11, 11, 11, 0.035);
+
+  --ink: #191919;
+  --ink-muted: #666666;
+  --ink-faint: #8a8a8a;
+
+  --hairline: rgba(11, 11, 11, 0.10);
+  --grid: #e7e7e7;
+  --baseline: #c2c2c2;
+
+  --accent: #257de0;
+  --accent-ink: #1757ac;
+  --accent-wash: rgba(37, 125, 224, 0.09);
+
+  /* Fixed status palette - identical in both modes, never themed. */
+  --st-submitted: #fbb315;
+  --st-approved: #0aac23;
+  --st-paid: #257de0;
+  --st-rejected: #dc3c3d;
+
+  /* Ink that sits on top of a saturated status fill. */
+  --on-submitted: #0b0b0b;
+  --on-approved: #ffffff;
+  --on-paid: #ffffff;
+  --on-rejected: #ffffff;
+
+  --radius-lg: 14px;
+  --radius: 10px;
+  --radius-sm: 6px;
+
+  --shadow-card: 0 1px 2px rgba(11, 11, 11, 0.04), 0 1px 1px rgba(11, 11, 11, 0.03);
+  --shadow-pop: 0 6px 20px rgba(11, 11, 11, 0.10);
+
+  --sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+/* Dark values are declared twice on purpose: the media query follows the OS
+ * setting, the [data-theme] scope follows the in-page toggle. The :not() guard
+ * lets an explicit light choice beat OS dark. */
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+
+    --surface-page: #0b0b0b;
+    --surface-card: #191919;
+    --surface-sunk: #121212;
+    --surface-hover: rgba(255, 255, 255, 0.045);
+
+    --ink: #efefef;
+    --ink-muted: #9c9c9c;
+    --ink-faint: #7a7a7a;
+
+    --hairline: rgba(255, 255, 255, 0.10);
+    --grid: #303030;
+    --baseline: #474747;
+
+    --accent: #338ced;
+    --accent-ink: #84b9f3;
+    --accent-wash: rgba(51, 140, 237, 0.14);
+
+    --st-paid: #338ced;
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+    --shadow-pop: 0 6px 20px rgba(0, 0, 0, 0.6);
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --surface-page: #0b0b0b;
+  --surface-card: #191919;
+  --surface-sunk: #121212;
+  --surface-hover: rgba(255, 255, 255, 0.045);
+
+  --ink: #efefef;
+  --ink-muted: #9c9c9c;
+  --ink-faint: #7a7a7a;
+
+  --hairline: rgba(255, 255, 255, 0.10);
+  --grid: #303030;
+  --baseline: #474747;
+
+  --accent: #338ced;
+  --accent-ink: #84b9f3;
+  --accent-wash: rgba(51, 140, 237, 0.14);
+
+  --st-paid: #338ced;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5);
+  --shadow-pop: 0 6px 20px rgba(0, 0, 0, 0.6);
+}
+
+/* ------------------------------------------------------------------ base */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--surface-page);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--accent-ink);
+  text-decoration-color: color-mix(in srgb, var(--accent-ink) 35%, transparent);
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* A single visible focus ring for every interactive element. Keyboard users
+ * need it; :focus-visible keeps it off mouse clicks. */
+:where(a, button, input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Controls that do nothing without JavaScript stay hidden until app.js
+ * removes this class, so the page never shows a dead control. */
+.js-only {
+  display: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ----------------------------------------------------------------- shell */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0 1.25rem;
+  height: 56px;
+  background: color-mix(in srgb, var(--surface-card) 88%, transparent);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--hairline);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 650;
+  font-size: 0.95rem;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.brand:hover {
+  text-decoration: none;
+}
+
+/* The mark is drawn in CSS rather than shipped as an image, so there is no
+ * extra request and it recolours with the theme. */
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, var(--accent), var(--accent-ink));
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.topbar-spacer {
+  flex: 1;
+}
+
+.topbar nav {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+main {
+  max-width: 76rem;
+  margin: 0 auto;
+  padding: 1.75rem 1.25rem 4rem;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 1.25rem;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.subtitle {
+  margin: 0.15rem 0 0;
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+
+/* --------------------------------------------------------------- buttons */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  padding: 0.44rem 0.8rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 550;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+
+.btn:hover {
+  background: var(--surface-hover);
+  border-color: var(--baseline);
+  text-decoration: none;
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn-primary {
+  background: var(--accent);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.btn-primary:hover {
+  background: var(--accent-ink);
+  color: #ffffff;
+}
+
+.btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-muted);
+}
+
+.btn-ghost:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+
+.btn-sm {
+  padding: 0.2rem 0.5rem;
+  font-size: 0.78rem;
+  border-radius: var(--radius-sm);
+}
+
+.btn[disabled],
+.btn[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+/* ----------------------------------------------------------------- cards */
+
+.card {
+  background: var(--surface-card);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-card);
+}
+
+.card-pad {
+  padding: 1.15rem 1.25rem;
+}
+
+/* --------------------------------------------------------------- summary */
+
+.summary {
+  display: grid;
+  grid-template-columns: minmax(13rem, auto) 1fr;
+  gap: 1.5rem 2.25rem;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+
+@media (max-width: 54rem) {
+  .summary {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hero-label {
+  margin: 0 0 0.1rem;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  font-weight: 550;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Proportional figures, not tabular: at this size tabular digits look loose. */
+.hero-value {
+  font-size: 2.75rem;
+  font-weight: 650;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  font-variant-numeric: proportional-nums;
+}
+
+.hero-value .unit {
+  color: var(--ink-muted);
+  font-size: 0.95rem;
+  font-weight: 550;
+  letter-spacing: 0;
+  margin-right: 0.3rem;
+  vertical-align: 0.55rem;
+}
+
+.hero-note {
+  margin: 0.3rem 0 0;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+/* ------------------------------------------------- pipeline (segmented bar) */
+
+/* One whole split into parts: total claims by status. No baseline, so no end
+ * is square. The 2px gap is the surface showing through between fills, which
+ * keeps adjacent segments separable without relying on hue. */
+.pipeline {
+  display: flex;
+  gap: 2px;
+  height: 28px;
+  margin: 0 0 0.7rem;
+}
+
+.pipeline-seg {
+  display: flex;
+  align-items: center;
+  min-width: 3px;
+  padding: 0 0.5rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.pipeline-seg.is-submitted { background: var(--st-submitted); color: var(--on-submitted); }
+.pipeline-seg.is-approved  { background: var(--st-approved);  color: var(--on-approved); }
+.pipeline-seg.is-paid      { background: var(--st-paid);      color: var(--on-paid); }
+.pipeline-seg.is-rejected  { background: var(--st-rejected);  color: var(--on-rejected); }
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+}
+
+.legend .name {
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.legend .count {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.legend .amount {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The dot is the colour carrier. The name beside it is what actually
+ * identifies the status, so colour is never load-bearing on its own. */
+.dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  transform: translateY(-1px);
+}
+
+.dot.is-submitted { background: var(--st-submitted); }
+.dot.is-approved  { background: var(--st-approved); }
+.dot.is-paid      { background: var(--st-paid); }
+.dot.is-rejected  { background: var(--st-rejected); }
+
+/* --------------------------------------------------------------- toolbar */
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  margin-bottom: 0.85rem;
+}
+
+/* Server-rendered filter links styled as a segmented control. These are real
+ * links, so filtering works with JavaScript switched off. */
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  gap: 2px;
+  background: var(--surface-sunk);
+  border: 1px solid var(--hairline);
+  border-radius: 9px;
+}
+
+.segmented a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.6rem;
+  border-radius: 7px;
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+  font-weight: 550;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.segmented a:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.segmented a[aria-current="true"] {
+  background: var(--surface-card);
+  color: var(--ink);
+  box-shadow: var(--shadow-card);
+}
+
+.segmented .tally {
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.search {
+  position: relative;
+  flex: 1;
+  min-width: 12rem;
+  max-width: 20rem;
+}
+
+.search input {
+  width: 100%;
+  padding: 0.4rem 0.6rem 0.4rem 1.9rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.search input::placeholder {
+  color: var(--ink-faint);
+}
+
+.search input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+  outline: none;
+}
+
+.search .icon {
+  position: absolute;
+  left: 0.55rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-faint);
+  pointer-events: none;
+  line-height: 0;
+}
+
+.result-count {
+  margin-left: auto;
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----------------------------------------------------------------- table */
+
+.table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--surface-card);
+  box-shadow: var(--shadow-card);
+}
+
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+}
+
+thead th {
+  position: sticky;
+  top: 56px; /* clears the sticky topbar */
+  z-index: 1;
+  background: var(--surface-card);
+  padding: 0.6rem 0.85rem;
+  border-bottom: 1px solid var(--grid);
+  color: var(--ink-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+tbody td {
+  padding: 0.62rem 0.85rem;
+  border-bottom: 1px solid var(--grid);
+  vertical-align: middle;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+tbody tr:hover {
+  background: var(--surface-hover);
+}
+
+/* Columns of numbers must line up, so these get tabular figures. */
+.num {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.col-id {
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  width: 1%;
+}
+
+.strong {
+  font-weight: 550;
+}
+
+.muted {
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+}
+
+.mono-ish {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/* Sortable headers become buttons only when app.js is present. */
+th.sortable button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+th.sortable button:hover {
+  color: var(--ink);
+}
+
+th.sortable .arrow {
+  opacity: 0;
+  font-size: 0.65rem;
+  transition: opacity 0.12s ease;
+}
+
+th.sortable button:hover .arrow {
+  opacity: 0.45;
+}
+
+th[aria-sort] .arrow {
+  opacity: 1;
+  color: var(--accent-ink);
+}
+
+/* ------------------------------------------------------------ status chip */
+
+/* Tinted background plus a solid dot, with the label in the normal text ink.
+ * The colour rides on the dot and the wash; the word carries the meaning. */
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.13rem 0.5rem 0.13rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 0.775rem;
+  font-weight: 550;
+  line-height: 1.5;
+  white-space: nowrap;
+  text-transform: capitalize;
+}
+
+.status::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-submitted {
+  background: color-mix(in srgb, var(--st-submitted) 13%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--st-submitted) 38%, transparent);
+  color: var(--st-submitted);
+}
+
+.status-approved {
+  background: color-mix(in srgb, var(--st-approved) 13%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--st-approved) 38%, transparent);
+  color: var(--st-approved);
+}
+
+.status-paid {
+  background: color-mix(in srgb, var(--st-paid) 13%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--st-paid) 38%, transparent);
+  color: var(--st-paid);
+}
+
+.status-rejected {
+  background: color-mix(in srgb, var(--st-rejected) 13%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--st-rejected) 38%, transparent);
+  color: var(--st-rejected);
+}
+
+/* The label itself is lifted back to the text ink so the word always clears
+ * contrast, even where the status hue does not. */
+.status .label {
+  color: var(--ink);
+}
+
+/* ----------------------------------------------------------------- moves */
+
+.moves {
+  display: flex;
+  gap: 0.3rem;
+  white-space: nowrap;
+}
+
+.moves form {
+  display: contents;
+}
+
+.move-approved:hover { border-color: var(--st-approved); color: var(--st-approved); }
+.move-rejected:hover { border-color: var(--st-rejected); color: var(--st-rejected); }
+.move-paid:hover     { border-color: var(--st-paid);     color: var(--st-paid); }
+
+/* ----------------------------------------------------------- empty state */
+
+.empty {
+  display: grid;
+  place-items: center;
+  gap: 0.5rem;
+  padding: 3.5rem 1rem;
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+.empty .big {
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+/* When the client-side search hides every row, this replaces the table body
+ * message rather than leaving an empty table. */
+.no-matches {
+  padding: 2.5rem 1rem;
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+/* ------------------------------------------------------------------ form */
+
+.form-card {
+  max-width: 34rem;
+}
+
+.field {
+  margin-top: 1rem;
+}
+
+.field:first-of-type {
+  margin-top: 0;
+}
+
+.field > label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+.field .hint {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--ink-muted);
+  font-size: 0.78rem;
+}
+
+.field input {
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-card);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.field input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-wash);
+  outline: none;
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--st-rejected);
+}
+
+.field input[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-rejected) 20%, transparent);
+}
+
+.field-error {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--st-rejected);
+  font-size: 0.78rem;
+  font-weight: 550;
+}
+
+.prefixed {
+  display: flex;
+  align-items: stretch;
+}
+
+.prefixed .prefix {
+  display: grid;
+  place-items: center;
+  padding: 0 0.6rem;
+  border: 1px solid var(--hairline);
+  border-right: 0;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+  background: var(--surface-sunk);
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.prefixed input {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.form-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.5rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--hairline);
+}
+
+/* --------------------------------------------------------------- notices */
+
+.notice {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius);
+  border: 1px solid;
+  font-size: 0.875rem;
+}
+
+.notice-error {
+  background: color-mix(in srgb, var(--st-rejected) 10%, var(--surface-card));
+  border-color: color-mix(in srgb, var(--st-rejected) 35%, transparent);
+}
+
+.notice .notice-icon {
+  flex: none;
+  color: var(--st-rejected);
+  font-weight: 700;
+}
+
+/* Anyone who has asked their system to reduce motion gets no transitions. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

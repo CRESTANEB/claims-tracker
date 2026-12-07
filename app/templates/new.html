@@ -1,26 +1,61 @@
 {% extends "base.html" %}
-{% block title %}New claim · Claims Tracker{% endblock %}
+{% block title %}New claim &middot; Claims Tracker{% endblock %}
 
 {% block content %}
-<h2 style="font-size:1.1rem">New claim</h2>
+<div class="page-head">
+  <div>
+    <h1>New claim</h1>
+    <p class="subtitle">Claims are created as <strong>submitted</strong> and can be approved or rejected from the list.</p>
+  </div>
+</div>
 
-{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<div class="card card-pad form-card">
+  {% if error %}
+  <!-- The server's own message. app.js checks the same rules in the browser,
+       but this is what the user sees if the browser checks were skipped. -->
+  <p class="notice notice-error" role="alert">
+    <span class="notice-icon" aria-hidden="true">!</span>
+    <span>{{ error }}</span>
+  </p>
+  {% endif %}
 
-<form method="post" action="{{ url_for('create_claim') }}">
-  <label>Facility
-    <input name="facility" maxlength="120" value="{{ form.facility or '' }}" required>
-  </label>
-  <label>Insurer
-    <input name="insurer" maxlength="80" value="{{ form.insurer or '' }}" required>
-  </label>
-  <label>Member number
-    <input name="member_number" maxlength="30" value="{{ form.member_number or '' }}" required>
-  </label>
-  <label>Amount (KES)
-    <input name="amount_kes" inputmode="decimal" value="{{ form.amount_kes or '' }}" required>
-  </label>
-  <p class="muted">New claims start as <em>submitted</em>.</p>
-  <button type="submit" style="font-size:.95rem;padding:.4rem 1rem">Save claim</button>
-  <a href="{{ url_for('list_claims') }}" style="margin-left:.8rem">Cancel</a>
-</form>
+  <form method="post" action="{{ url_for('create_claim') }}" data-claim-form novalidate>
+    <div class="field">
+      <label for="facility">Facility</label>
+      <input id="facility" name="facility" maxlength="120" required
+             autocomplete="off" value="{{ form.facility or '' }}">
+      <span class="field-error" aria-live="polite"></span>
+    </div>
+
+    <div class="field">
+      <label for="insurer">Insurer</label>
+      <input id="insurer" name="insurer" maxlength="80" required
+             autocomplete="off" value="{{ form.insurer or '' }}">
+      <span class="field-error" aria-live="polite"></span>
+    </div>
+
+    <div class="field">
+      <label for="member_number">Member number</label>
+      <input id="member_number" name="member_number" maxlength="30" required
+             autocomplete="off" value="{{ form.member_number or '' }}">
+      <span class="field-error" aria-live="polite"></span>
+    </div>
+
+    <div class="field">
+      <label for="amount_kes">Amount</label>
+      <div class="prefixed">
+        <span class="prefix" aria-hidden="true">KES</span>
+        <input id="amount_kes" name="amount_kes" inputmode="decimal" required
+               autocomplete="off" value="{{ form.amount_kes or '' }}">
+      </div>
+      <span class="hint">Up to two decimal places.</span>
+      <span class="field-error" aria-live="polite"></span>
+    </div>
+
+    <div class="form-actions">
+      <button class="btn btn-primary" type="submit">Save claim</button>
+      <a class="btn btn-ghost" href="{{ url_for('list_claims') }}">Cancel</a>
+    </div>
+  </form>
+</div>
 {% endblock %}

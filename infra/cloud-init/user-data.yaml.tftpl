@@ -22,33 +22,65 @@ write_files:
       <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light dark">
         <title>${project_name}</title>
+        <!-- Deliberately self-contained: this page is also what a visitor sees
+             when the app container is down, so it must not load anything from
+             the app. Same tokens as the app's stylesheet, inlined. -->
         <style>
-          body { font-family: system-ui, sans-serif; margin: 3rem auto; max-width: 42rem;
-                 padding: 0 1.25rem; color: #1b1b1f; line-height: 1.55; }
-          h1 { color: #4b2e83; margin-bottom: .25rem; }
-          .sub { color: #666; margin-top: 0; }
-          .card { border: 1px solid #ddd; border-left: 4px solid #4b2e83;
-                  padding: .9rem 1.1rem; margin: 1.5rem 0; background: #faf9fc; }
-          a.btn { display: inline-block; background: #4b2e83; color: #fff;
-                  padding: .55rem 1.1rem; border-radius: 4px; text-decoration: none; }
-          code { background: #f0eef5; padding: .1rem .35rem; border-radius: 3px; }
-          ul { padding-left: 1.2rem; }
-          footer { margin-top: 2.5rem; font-size: .85rem; color: #777;
-                   border-top: 1px solid #eee; padding-top: .8rem; }
+          :root { color-scheme: light;
+            --page: #f9f9f9; --card: #ffffff; --ink: #191919; --muted: #666;
+            --line: rgba(11,11,11,.10); --accent: #257de0; --accent-dk: #1757ac;
+            --warn: #fbb315; }
+          @media (prefers-color-scheme: dark) { :root { color-scheme: dark;
+            --page: #0b0b0b; --card: #191919; --ink: #efefef; --muted: #9c9c9c;
+            --line: rgba(255,255,255,.10); --accent: #338ced; --accent-dk: #84b9f3; } }
+          * { box-sizing: border-box; }
+          body { margin: 0; background: var(--page); color: var(--ink);
+                 font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+                 font-size: 15px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+          .wrap { max-width: 44rem; margin: 0 auto; padding: 4rem 1.25rem 3rem; }
+          .mark { display: grid; place-items: center; width: 40px; height: 40px;
+                  border-radius: 11px; color: #fff; font-weight: 700; font-size: .95rem;
+                  letter-spacing: -.03em; margin-bottom: 1.1rem;
+                  background: linear-gradient(145deg, var(--accent), var(--accent-dk)); }
+          h1 { margin: 0; font-size: 1.9rem; font-weight: 650; letter-spacing: -.025em; }
+          .sub { margin: .3rem 0 0; color: var(--muted); font-size: 1rem; }
+          .note { display: flex; gap: .7rem; margin: 1.75rem 0; padding: .85rem 1rem;
+                  border: 1px solid var(--line); border-radius: 12px; background: var(--card);
+                  font-size: .9rem; }
+          .note .pip { flex: none; width: 4px; border-radius: 2px; background: var(--warn); }
+          a.btn { display: inline-flex; align-items: center; gap: .45rem;
+                  background: var(--accent); color: #fff; padding: .6rem 1.15rem;
+                  border-radius: 8px; text-decoration: none; font-weight: 550;
+                  font-size: .92rem; }
+          a.btn:hover { background: var(--accent-dk); }
+          h2 { margin: 2.5rem 0 .75rem; font-size: .78rem; font-weight: 600;
+               text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
+          ul { margin: 0; padding: 0; list-style: none; border: 1px solid var(--line);
+               border-radius: 12px; background: var(--card); overflow: hidden; }
+          li { padding: .7rem 1rem; border-top: 1px solid var(--line); font-size: .9rem; }
+          li:first-child { border-top: 0; }
+          code { font-size: .85em; padding: .08rem .3rem; border-radius: 4px;
+                 background: var(--page); border: 1px solid var(--line); }
+          footer { margin-top: 2.5rem; padding-top: .9rem; border-top: 1px solid var(--line);
+                   font-size: .82rem; color: var(--muted); }
         </style>
       </head>
       <body>
+      <div class="wrap">
+        <div class="mark" aria-hidden="true">CT</div>
         <h1>Claims Tracker</h1>
         <p class="sub">Insurance claims intake for clinic staff.</p>
 
-        <div class="card">
-          <strong>All data in this application is synthetic.</strong>
+        <div class="note">
+          <span class="pip" aria-hidden="true"></span>
+          <span><strong>All data in this application is synthetic.</strong>
           Facilities, insurers and member numbers are invented. No real patient,
-          member or facility information is used anywhere in this system.
+          member or facility information is used anywhere in this system.</span>
         </div>
 
-        <p><a class="btn" href="/app/">Open the application</a></p>
+        <p><a class="btn" href="/app/">Open the application &rarr;</a></p>
 
         <h2>What is running here</h2>
         <ul>
@@ -61,6 +93,7 @@ write_files:
         <footer>
           Served by cloud-init on first boot. Infrastructure defined in Terraform.
         </footer>
+      </div>
       </body>
       </html>
 
@@ -71,22 +104,39 @@ write_files:
       <html lang="en">
       <head>
         <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="color-scheme" content="light dark">
         <title>Application not available</title>
         <style>
-          body { font-family: system-ui, sans-serif; margin: 3rem auto; max-width: 36rem;
-                 padding: 0 1.25rem; color: #1b1b1f; }
-          h1 { color: #4b2e83; }
-          .card { border-left: 4px solid #a33; background: #fdf4f4;
-                  padding: .9rem 1.1rem; }
+          :root { color-scheme: light;
+            --page: #f9f9f9; --card: #ffffff; --ink: #191919; --muted: #666;
+            --line: rgba(11,11,11,.10); --accent-dk: #1757ac; --crit: #dc3c3d; }
+          @media (prefers-color-scheme: dark) { :root { color-scheme: dark;
+            --page: #0b0b0b; --card: #191919; --ink: #efefef; --muted: #9c9c9c;
+            --line: rgba(255,255,255,.10); --accent-dk: #84b9f3; } }
+          body { margin: 0; background: var(--page); color: var(--ink);
+                 font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+                 font-size: 15px; line-height: 1.55; }
+          .wrap { max-width: 34rem; margin: 0 auto; padding: 5rem 1.25rem; }
+          h1 { margin: 0 0 1rem; font-size: 1.45rem; font-weight: 650;
+               letter-spacing: -.02em; }
+          .card { display: flex; gap: .7rem; padding: .85rem 1rem; background: var(--card);
+                  border: 1px solid var(--line); border-radius: 12px; font-size: .9rem; }
+          .card .pip { flex: none; width: 4px; border-radius: 2px; background: var(--crit); }
+          p { color: var(--muted); font-size: .88rem; }
+          a { color: var(--accent-dk); }
         </style>
       </head>
       <body>
+      <div class="wrap">
         <h1>Application not available</h1>
         <div class="card">
-          Nginx is running, but nothing is answering on the application port yet.
-          This is expected until the deployment pipeline has run.
+          <span class="pip" aria-hidden="true"></span>
+          <span>Nginx is running, but nothing is answering on the application
+          port yet. This is expected until the deployment pipeline has run.</span>
         </div>
         <p><a href="/">Back to the landing page</a></p>
+      </div>
       </body>
       </html>
 

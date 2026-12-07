@@ -1,7 +1,14 @@
 {% extends "base.html" %}
-{% block title %}Problem · Claims Tracker{% endblock %}
+{% block title %}Problem &middot; Claims Tracker{% endblock %}
 
 {% block content %}
-<p class="error">{{ message }}</p>
-<p><a href="{{ url_for('list_claims') }}">Back to claims</a></p>
+<div class="card empty">
+  <span class="big">That did not work</span>
+  <!-- role="alert" so a screen reader announces it on arrival. -->
+  <p class="notice notice-error" role="alert">
+    <span class="notice-icon" aria-hidden="true">!</span>
+    <span>{{ message }}</span>
+  </p>
+  <a class="btn btn-primary" href="{{ url_for('list_claims') }}">Back to claims</a>
+</div>
 {% endblock %}

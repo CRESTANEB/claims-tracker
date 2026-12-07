@@ -21,6 +21,15 @@ log = logging.getLogger(__name__)
 
 STATUSES = ("submitted", "approved", "rejected", "paid")
 
+# The order the summary bar draws the statuses in: the path a claim actually
+# takes, with the dead end last. Not the same as STATUSES, which is the set the
+# validator accepts.
+PIPELINE_ORDER = ("submitted", "approved", "paid", "rejected")
+
+# A segment narrower than this cannot fit its own percentage, so the figure
+# moves to the legend instead of being clipped.
+LABEL_THRESHOLD_PERCENT = 8
+
 # The only status moves the app will make. Anything else is a 400.
 ALLOWED_MOVES = {
     "submitted": {"approved", "rejected"},
@@ -76,6 +85,61 @@ def format_kes(value):
     return f"{value:,.2f}"
 
 
+@app.template_filter("kes_short")
+def format_kes_short(value):
+    """Shorten a figure for the headline number, where 1,284,500.00 is noise."""
+    amount = Decimal(value or 0)
+    for cutoff, suffix in ((1_000_000_000, "B"), (1_000_000, "M"), (1_000, "K")):
+        if amount >= cutoff:
+            # Two decimals so a column of these lines up (64.21K beside
+            # 49.40K), but a round figure stays round: 1M, not 1.00M.
+            short = f"{amount / cutoff:,.2f}"
+            if short.endswith(".00"):
+                short = short[:-3]
+            return short + suffix
+    return f"{amount:,.0f}"
+
+
+def _summary(cur):
+    """Counts and totals per status, over every claim regardless of filter.
+
+    One grouped query rather than four counts, and deliberately unfiltered: the
+    summary describes the whole book of claims, so it stays still while the
+    table below it is filtered.
+    """
+    cur.execute(
+        "SELECT status, count(*) AS n, coalesce(sum(amount_kes), 0) AS total "
+        "FROM claims GROUP BY status"
+    )
+    rows = {row["status"]: row for row in cur.fetchall()}
+
+    total_count = sum(row["n"] for row in rows.values())
+    segments = []
+    for status in PIPELINE_ORDER:
+        row = rows.get(status)
+        count = row["n"] if row else 0
+        # A status with no claims draws no segment at all.
+        if count == 0:
+            segments.append({"status": status, "count": 0, "amount": Decimal(0),
+                             "share": 0.0, "show_label": False})
+            continue
+        share = count * 100 / total_count
+        segments.append({
+            "status": status,
+            "count": count,
+            "amount": row["total"],
+            "share": share,
+            "show_label": share >= LABEL_THRESHOLD_PERCENT,
+        })
+
+    return {
+        "segments": segments,
+        "count": total_count,
+        "amount": sum((row["total"] for row in rows.values()), Decimal(0)),
+        "counts": {status: (rows[status]["n"] if status in rows else 0) for status in STATUSES},
+    }
+
+
 @app.route("/")
 def list_claims():
     status = request.args.get("status") or ""
@@ -92,9 +156,15 @@ def list_claims():
             else:
                 cur.execute("SELECT * FROM claims ORDER BY created_at DESC, id DESC")
             claims = cur.fetchall()
+            summary = _summary(cur)
 
     return render_template(
-        "index.html", claims=claims, statuses=STATUSES, selected=status, moves=ALLOWED_MOVES
+        "index.html",
+        claims=claims,
+        statuses=STATUSES,
+        selected=status,
+        moves=ALLOWED_MOVES,
+        summary=summary,
     )
 
 
