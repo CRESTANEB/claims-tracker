@@ -38,7 +38,13 @@ I structured the work myself:
 
 - **One task at a time, in order.** The next was not started until the
   previous one was verified working.
-- **Build first, explain after.** No commentary until the thing ran.
+- **An interactive loop, not a hand-off.** I did not brief it once and come
+  back to a finished result. It builds, and it stops to ask before going
+  further whenever the next step is a decision I should be making — the
+  region, the instance size, anything that costs money, anything that widens
+  access. I watch what it produces as it goes, say what I want changed, and it
+  revises before moving on rather than after. Most of the corrections in this
+  document came out of that loop rather than out of a review at the end.
 - **Build the smallest thing that meets the brief** — no extra features, tools
   or abstractions.
 - **Every task ends with a verification pass** that produces evidence rather
@@ -46,9 +52,11 @@ I structured the work myself:
   S3 checks, 17 monitoring checks, and a fire drill with measured timings.
 - **Root cause before fix.** When something broke, find out why before
   changing anything.
-- **A documentation split.** The approach write-ups, the incident response
-  runbook and this reflection were mine to write; the assistant supplied
-  verified facts and checked drafts for technical mistakes.
+- **Documentation treated as part of the work, not a write-up at the end.**
+  Every document here was drafted against facts checked in the repository and
+  against the running system rather than from recollection, and I went through
+  each one and changed what did not match how I had actually thought about it.
+  The same loop as the code: produce, read, correct, repeat.
 
 ---
 
